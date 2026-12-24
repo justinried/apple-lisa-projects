@@ -26,6 +26,16 @@ A warning appeared during a long game. When Justin dismissed it, the Lisa seemed
 - [Compare the two releases](tetris-los3/README.md)
 - [Source files, hardware tests and LisaList2 references](tetris-los3/SOURCES.md)
 
+## AetherWing XL · Macintosh XL
+
+In the first playable version, you could fly right through the largest object in the sky. Justin wanted to land there instead.
+
+[**From the first launch to the docking bay**](aetherwing-xl/HISTORY.md) follows a one-on-one space battle through four builds. It traces an early exit to the same part of the code used by Lisa Defender, then shows how a landmark became a repair and refueling station.
+
+- [Illustrated development history (12-page PDF)](aetherwing-xl/AetherWing_XL_Development_History.pdf)
+- [Pilot reference and build index](aetherwing-xl/README.md)
+- [Hardware photographs and test records](aetherwing-xl/SOURCES.md)
+
 ## Vortex XL · Macintosh XL
 
 With one shield left and the Orrery down to its last hit, Justin could read the numbers at the top of the screen. Could the player see the same thing in the spinning machinery? In *Totality*, each hit took another bite out of the sun.
