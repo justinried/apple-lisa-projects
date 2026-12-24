@@ -25,3 +25,13 @@ A warning appeared during a long game. When Justin dismissed it, the Lisa seemed
 - [Illustrated development history (PDF)](tetris-los3/TETRIS_Development_History.pdf)
 - [Compare the two releases](tetris-los3/README.md)
 - [Source files, hardware tests and LisaList2 references](tetris-los3/SOURCES.md)
+
+## Vortex XL · Macintosh XL
+
+With one shield left and the Orrery down to its last hit, Justin could read the numbers at the top of the screen. Could the player see the same thing in the spinning machinery? In *Totality*, each hit took another bite out of the sun.
+
+[**From the first shot to Totality**](vortex-xl/HISTORY.md) follows eight builds of a native 68000 tunnel shooter. It traces a ghost ship to four old drawings, shows how the XLerator made slow-motion replays possible, and follows the changes that let Justin fight his way through Umbra.
+
+- [Illustrated development history (16-page PDF)](vortex-xl/Vortex_XL_Development_History.pdf)
+- [Build index and test machine](vortex-xl/README.md)
+- [CRT photographs, scores and source notes](vortex-xl/SOURCES.md)
