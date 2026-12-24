@@ -1,6 +1,14 @@
-# apple-lisa-projects
+# Apple Lisa Projects
 
-Apple Lisa software development
+**Justin Ried · 2026**
+
+What can an Apple Lisa do with a faster processor, a sound card or a different way of drawing the screen? These five development histories follow the experiments from the first builds through the failures and fixes, with photographs and measurements from the machines.
+
+Justin Ried directed the projects, tested successive builds on his Apple Lisa and Macintosh XL, and reviewed the histories. OpenAI’s ChatGPT helped write and debug code, design tests, analyze results and draft the documentation.
+
+If you try an experiment on a different Lisa, please share what you find. When sharing an original history, photograph or chart, credit Justin Ried and link to the source and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+[How to give credit](ATTRIBUTION.md) · [Community acknowledgments](ATTRIBUTION.md#acknowledgments) · [Licenses and exceptions](LICENSE)
 
 ## Lisa Unbound · Macintosh XL
 

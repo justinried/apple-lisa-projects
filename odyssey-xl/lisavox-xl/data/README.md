@@ -4,6 +4,8 @@
 
 The tables come from the project’s Mac XL recording analyses. The program below recomputes the comparisons from those tables. It does not need a Lisa, an emulator or the original audio. It checks the arithmetic at the measurement stage. The recordings would be needed to repeat the earlier signal analysis.
 
+You are welcome to reuse the measurements. The [credit guide](../../../ATTRIBUTION.md#reporting-a-measurement) shows how to cite a sweep. Citation of the data is voluntary. The existing [check.py](check.py) script retains the [Unlicense](../../../LICENSES/Unlicense.txt).
+
 From this directory, run the following command with Python 3.8 or newer. It uses only the standard library.
 
 ```sh

@@ -107,3 +107,5 @@ The next test was to keep those pages arriving during a flight. In P06D27 the Ma
 5. Run the preferred mix again with graphics enabled. A good audio-only result leaves the refill timing under load untested.
 
 [The P10 comparison chart](data/p10-analysis.png) and [measurement files and calculations](data/README.md) accompany this study. The card’s [hardware archive](https://github.com/warmech/lisa-lisadac) covers its MacWorks history and credits original designer Daris A. Nevil.
+
+[Project credits and reuse](../../ATTRIBUTION.md) · [License guide](../../LICENSE)

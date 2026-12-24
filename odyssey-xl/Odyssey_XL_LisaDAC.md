@@ -52,3 +52,5 @@ This run demonstrated simultaneous animation and sampled playback for one comple
 - In the P06D27 source, follow `.restore_batch` in `game/render.s` through `aw_clock_pulse` in `game/timing.s` to `slot_poll`, `dac_service` and `refill` in `platform/flight_io.inc`. The card side is in `music/agent.py`.
 - The P06D27 hardware readings come from `CRT_20261223_225124.jpeg`. The P06D27 README records the P06D26 baseline. The validation notes separate the model’s fault tests from the hardware results.
 - For the card’s MacWorks origins, reproduction schematics and original designer Daris A. Nevil’s commentary, see [warmech’s LisaDAC hardware archive](https://github.com/warmech/lisa-lisadac).
+
+© 2026 Justin Ried · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) for original text and figures · [Credits and exceptions](../ATTRIBUTION.md)

@@ -34,3 +34,5 @@ Justin Ried’s square-pixel Macintosh XL has 3A ROMs, 2 MiB of Lisa RAM, a modi
 For later work, see the [Vortex XL memory experiments](../vortex-xl/HISTORY.md) and [LisaVox XL listening tests](../odyssey-xl/lisavox-xl/HISTORY.md). This directory contains documentation and still images only. No programs, ROMs, disk images, source packages or audio are distributed here.
 
 [Back to Apple Lisa projects](../README.md)
+
+[Project credits and reuse](../ATTRIBUTION.md) · [License guide](../LICENSE)

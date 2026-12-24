@@ -30,3 +30,5 @@ Justin Ried tested the game on a Macintosh XL with a Sigma Seven Systems XLerato
 This directory documents the project. It includes no game binaries, ROMs, assembly sources or disk images.
 
 [Back to Apple Lisa projects](../README.md)
+
+[Project credits and reuse](../ATTRIBUTION.md) · [License guide](../LICENSE)

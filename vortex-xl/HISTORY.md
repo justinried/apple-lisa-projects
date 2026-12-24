@@ -344,3 +344,5 @@ Justin’s eight CRT photographs cover P06D1, P06D2 and the paired exit reports 
 For this history we checked the archived SHA-256 lists against 1,780 entries in fifteen packages and read the recorded test results. The Sector Lab was reviewed separately. No new hardware run or simulation was performed. The hardware figures describe these individual sessions on Justin’s machine.
 
 [Inspect the hardware reports and test notes](SOURCES.md) · [Back to Apple Lisa projects](../README.md)
+
+© 2026 Justin Ried · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) for original text and figures · [Credits and exceptions](../ATTRIBUTION.md)

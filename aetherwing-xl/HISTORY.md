@@ -225,3 +225,5 @@ The companion source notes identify the captures, timings and checks for each bu
 ---
 
 [Project guide](README.md) · [Illustrated history (12-page PDF)](AetherWing_XL_Development_History.pdf) · [Sources and test records](SOURCES.md) · [Apple Lisa projects](../README.md)
+
+© 2026 Justin Ried · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) for original text and figures · [Credits and exceptions](../ATTRIBUTION.md)

@@ -353,3 +353,5 @@ The December 15 Lisa Unbound notes and the Test 04AC cold-boot report cover the 
 ### Earlier work
 
 [Tom Stepleton’s Lisavox](https://codeberg.org/stepleton/lisavox) · [LisaDAC hardware and design history](https://github.com/warmech/lisa-lisadac)
+
+© 2026 Justin Ried · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) for original text and figures · [Credits and exceptions](../../ATTRIBUTION.md)
