@@ -2,6 +2,16 @@
 
 Apple Lisa software development
 
+## Lisa Unbound · Macintosh XL
+
+A wireframe torus took about 44 seconds to turn through 256 views. Two builds later the same sequence took about 13 seconds. The camera caught the difference, and the saved frames show what stayed the same.
+
+[**From First Light to Lisa Defender**](lisa-unbound/HISTORY.md) follows the XLerator memory tests, the first live 68882 graphics, the LisaDAC experiments and the arcade game hidden behind the results screen.
+
+- [Illustrated development history (18-page PDF)](lisa-unbound/Lisa_Unbound_Development_History.pdf)
+- [Scene guide and build index](lisa-unbound/README.md)
+- [Hardware evidence and source notes](lisa-unbound/SOURCES.md)
+
 ## Odyssey XL · LisaVox XL
 
 LisaVox XL began with a question for the Odyssey XL spaceflight demo. Could a Macintosh XL play a clear soundtrack while its 68000 drew the next frame?
