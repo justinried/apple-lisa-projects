@@ -15,3 +15,13 @@ LisaVox XL began with a question for the Odyssey XL spaceflight demo. Could a Ma
 - [How Odyssey XL kept audio playing during flight](odyssey-xl/Odyssey_XL_LisaDAC.md)
 
 The tests used a square-pixel Macintosh XL with a 16 MHz XLerator and, from P05 onward, a LisaDAC 1.1 in slot 3. The results describe this configuration. The documentation includes measurement data and excludes music, ROMs and program binaries.
+
+## TETRIS · Lisa Office System 3
+
+A warning appeared during a long game. When Justin dismissed it, the Lisa seemed to replay his moves at high speed. TETRIS had no replay feature. What had QuickPort been saving?
+
+[**Two versions of TETRIS**](tetris-los3/HISTORY.md) follows the game from Pascal Workshop on a Lisa 1 to two Office System releases on the Lisa 2/5. The Native ToolKit rewrite borrowed a drawing trick from QuickPort to keep the keyboard responsive on a 5 MHz Lisa.
+
+- [Illustrated development history (PDF)](tetris-los3/TETRIS_Development_History.pdf)
+- [Compare the two releases](tetris-los3/README.md)
+- [Source files, hardware tests and LisaList2 references](tetris-los3/SOURCES.md)
