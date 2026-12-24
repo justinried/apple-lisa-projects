@@ -28,3 +28,5 @@ Justin Ried’s Macintosh XL has 3A ROMs, a 608 × 431 square-pixel display, 2 M
 This history includes no binaries, source archives, ROMs, disk images or sound recordings.
 
 [Back to Apple Lisa projects](../README.md)
+
+[Project credits and reuse](../ATTRIBUTION.md) · [License guide](../LICENSE)

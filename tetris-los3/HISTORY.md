@@ -148,3 +148,5 @@ Both releases use the name **TETRIS 1.0**. The development system and the Tool I
 - **Hardware observations.** Justin’s September 2026 play tests document the PERF2A comparison, the missing blocks, the GAME3B response and the calibrated first fall. The timing observations describe game pace. The available test notes give no measured figure for key-to-screen latency.
 
 [Explore the source notes and hardware tests](SOURCES.md) · [Return to Apple Lisa projects](../README.md)
+
+© 2026 Justin Ried · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) for original text and figures · [Credits and exceptions](../ATTRIBUTION.md)

@@ -29,3 +29,5 @@ A similar fall time gave players about the same time to think. The improvement J
 The Workshop builds were the starting point for both applications. This directory contains their development history and evidence notes. It includes no Pascal source, executable programs or disk images.
 
 [Back to Apple Lisa projects](../README.md)
+
+[Project credits and reuse](../ATTRIBUTION.md) · [License guide](../LICENSE)

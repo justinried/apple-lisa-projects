@@ -343,3 +343,5 @@ The companion source notes identify the individual reports, photographs and soft
 ---
 
 [Project guide](README.md) · [Illustrated history (18-page PDF)](Lisa_Unbound_Development_History.pdf) · [Sources and test records](SOURCES.md) · [Apple Lisa projects](../README.md)
+
+© 2026 Justin Ried · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) for original text and figures · [Credits and exceptions](../ATTRIBUTION.md)

@@ -1,24 +1,60 @@
-This is free and unencumbered software released into the public domain.
+Apple Lisa Projects
+Licensing and reuse
 
-Anyone is free to copy, modify, publish, use, compile, sell, or
-distribute this software, either in source code form or as a compiled
-binary, for any purpose, commercial or non-commercial, and by any
-means.
+Different parts of this repository have different terms. See ATTRIBUTION.md
+for credits, source links and examples.
 
-In jurisdictions that recognize copyright laws, the author or authors
-of this software dedicate any and all copyright interest in the
-software to the public domain. We make this dedication for the benefit
-of the public at large and to the detriment of our heirs and
-successors. We intend this dedication to be an overt act of
-relinquishment in perpetuity of all present and future rights to this
-software under copyright law.
+Documentation, photographs and illustrations
+--------------------------------------------
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR
-OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
-ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
-OTHER DEALINGS IN THE SOFTWARE.
+Copyright (c) 2026 Justin Ried, to the extent of his rights.
 
-For more information, please refer to <https://unlicense.org>
+Justin Ried licenses the original development histories (Markdown and PDF),
+guides, project notes, photographs, video stills, charts, diagrams and
+illustrations in this repository under the Creative Commons Attribution
+4.0 International License (CC BY 4.0), to the extent he holds those rights.
+The exceptions below apply.
+
+You may share and adapt this material, including commercially. When sharing
+it, credit Justin Ried, link to the source where reasonably practicable,
+keep applicable notices, identify changes and provide the license or a
+link to it. The full license governs.
+
+    LICENSES/CC-BY-4.0.txt
+    https://creativecommons.org/licenses/by/4.0/
+
+Software
+--------
+
+The MIT License applies to future releases of original software by Justin
+Ried in this repository unless the release specifies other terms. Include
+the copyright and permission notices when distributing copies or substantial
+portions of MIT-licensed software. See LICENSES/MIT.txt. The histories
+and illustrations in this archive keep their own terms when distributed
+with software.
+
+The existing measurement script, odyssey-xl/lisavox-xl/data/check.py,
+remains under the Unlicense. The original license text is preserved in
+LICENSES/Unlicense.txt. The new software policy does not change the terms
+of earlier releases or grant rights to software merely described here.
+
+Measurements and discoveries
+----------------------------
+
+Use the measurements, including the LisaVox XL CSV tables, to repeat the
+experiments, compare results and build on the findings. Citation is welcome
+and voluntary for the data. No attribution requirement is imposed on facts,
+technical discoveries, ideas or methods. The original presentation of a
+chart or written explanation is covered by the documentation terms above.
+
+Earlier grants and third-party material
+----------------------------------------
+
+All earlier permissions and public domain dedications remain in effect.
+Nothing here restricts material already in the public domain or limits
+uses permitted by law.
+
+Third-party works, quotations, logos, trademarks and material credited to
+others retain their own terms. No rights in those elements are granted
+here, even when they appear in a project photograph or illustration.
+Consult the relevant project's SOURCES.md and the original source.
