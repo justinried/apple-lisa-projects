@@ -2,7 +2,7 @@
 
 **Justin Ried · 2026**
 
-What can an Apple Lisa do with a faster processor, a sound card or a different way of drawing the screen? These five development histories follow the experiments from the first builds through the failures and fixes, with photographs and measurements from the machines.
+What can an Apple Lisa do with a faster processor, a sound card or a different way of drawing the screen? These six development histories follow the experiments from the first builds through the failures and fixes, with photographs and measurements from the machines.
 
 Justin Ried directed the projects, tested successive builds on his Apple Lisa and Macintosh XL, and reviewed the histories. OpenAI’s ChatGPT helped write and debug code, design tests, analyze results and draft the documentation.
 
@@ -19,6 +19,16 @@ A wireframe torus took about 44 seconds to turn through 256 views. Two builds la
 - [Illustrated development history (18-page PDF)](lisa-unbound/Lisa_Unbound_Development_History.pdf)
 - [Scene guide and build index](lisa-unbound/README.md)
 - [Hardware evidence and source notes](lisa-unbound/SOURCES.md)
+
+## Odyssey XL · Macintosh XL
+
+The music stopped. The starship kept flying. At first that meant a failed test. Then Justin took out his camera to see how quickly the music would come back.
+
+[**The ship kept flying**](odyssey-xl/HISTORY.md) follows a silent fighter through the first continuous LisaDAC flights, a belt of tumbling asteroids and eight deep skies. It ends with Odyssey XL 1.0 booting directly from an X/ProFile.
+
+- [Illustrated development history (20-page PDF)](odyssey-xl/Odyssey_XL_Development_History.pdf)
+- [Build index and flight controls](odyssey-xl/README.md)
+- [Macintosh XL photographs, measurements and release checks](odyssey-xl/SOURCES.md)
 
 ## Odyssey XL · LisaVox XL
 

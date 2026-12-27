@@ -47,6 +47,10 @@ The distinction between completion and correctness matters. In a software test w
 
 This run demonstrated simultaneous animation and sampled playback for one complete test on this machine. Flight sound effects were disabled. The earlier stalls remain a separate question, and longer runs are needed to establish endurance.
 
+### What happened on longer flights?
+
+The [Odyssey XL development history](HISTORY.md#p07a-to-p07m--what-a-short-run-missed) picks up the endurance tests. The [Macintosh XL reports](SOURCES.md) show how the player recovered when the card stopped returning pages.
+
 ## Where to look in the archive
 
 - In the P06D27 source, follow `.restore_batch` in `game/render.s` through `aw_clock_pulse` in `game/timing.s` to `slot_poll`, `dac_service` and `refill` in `platform/flight_io.inc`. The card side is in `music/agent.py`.

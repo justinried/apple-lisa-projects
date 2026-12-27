@@ -33,6 +33,7 @@ You can draw a new graph from those numbers without an attribution requirement. 
 ## Acknowledgments
 
 - **LisaDAC and Lisa sound.** Daris A. Nevil designed the original LisaDAC. [warmech’s LisaDAC archive](https://github.com/warmech/lisa-lisadac) preserves hardware information and the designer’s commentary. Tom Stepleton’s [Lisavox](https://codeberg.org/stepleton/lisavox) informed the early speaker experiments.
+- **Odyssey XL.** James MacPhail of Sigma Seven Systems Ltd. created the XLerator. The [flight history](odyssey-xl/HISTORY.md) also thanks the LisaList2.com community. The [source notes](odyssey-xl/SOURCES.md) identify the X/ProFile conversion and emulation tools.
 - **Lisa Office System.** Justin’s [LisaList2 account](https://lisalist2.com/index.php?topic=840.msg6444#msg6444) credits sigma7, Tom Stepleton and AlexTheCat123. Tom’s [Workshop library notes](https://lisalist2.com/lisalist1/2317.html) helped with the ToolKit build. Reports from bmwcyclist and other LisaList2 members helped narrow down a launch problem on Office System 3.1.
 - **Lisa artwork.** The script in Lisa Unbound is Apple Computer’s wordmark. The [artwork notes](lisa-unbound/SOURCES.md) trace the vector reference to Wikimedia Commons and Rocky Bergen’s Lisa 1 papercraft. Third-party artwork, names and marks remain subject to their own terms.
 
@@ -41,7 +42,8 @@ You can draw a new graph from those numbers without an attribution requirement. 
 | Project | What you can trace |
 | --- | --- |
 | [Lisa Unbound](lisa-unbound/SOURCES.md) | Photographs of the Macintosh XL and frames captured in software tests |
-| [Odyssey XL and LisaVox XL](odyssey-xl/lisavox-xl/SOURCES.md) | Listening sessions, measurement charts and LisaDAC playback on the XL |
+| [Odyssey XL](odyssey-xl/SOURCES.md) | LisaDAC recovery trials, CRT flight logs, boot timings and release comparisons |
+| [LisaVox XL](odyssey-xl/lisavox-xl/SOURCES.md) | Listening sessions, measurement charts and LisaDAC playback on the XL |
 | [TETRIS](tetris-los3/SOURCES.md) | QuickPort and Native ToolKit releases, hardware tests and contemporary LisaList2 posts |
 | [AetherWing XL](aetherwing-xl/SOURCES.md) | The first hardware launch, the timing repair and the simulated docking tests |
 | [Vortex XL](vortex-xl/SOURCES.md) | Hardware photographs, recorded scores and software checks |
