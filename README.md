@@ -2,9 +2,9 @@
 
 **Justin Ried · 2026**
 
-What can an Apple Lisa do with a faster processor, a sound card or a different way of drawing the screen? These six development histories follow the experiments from the first builds through the failures and fixes, with photographs and measurements from the machines.
+What can an Apple Lisa do with a faster processor, a sound card or a different way of drawing the screen? How do you get the result onto a disk it can boot? These seven development histories follow the experiments from the first builds through the failures and fixes, with photographs and measurements from the machines.
 
-Justin Ried directed the projects, tested successive builds on his Apple Lisa and Macintosh XL, and reviewed the histories. OpenAI’s ChatGPT helped write and debug code, design tests, analyze results and draft the documentation.
+Justin Ried directed the projects, tested successive builds on his Mac, Apple Lisa and Macintosh XL, and reviewed the results. OpenAI’s ChatGPT helped write and debug code, design tests, analyze results and draft the documentation.
 
 If you try an experiment on a different Lisa, please share what you find. When sharing an original history, photograph or chart, credit Justin Ried and link to the source and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
@@ -76,10 +76,13 @@ The first test was worth 100 points. Hold the fire button and hit the drone dire
 
 ## X/ProFile Utility · macOS
 
-A companion utility for backing up, inspecting, comparing and building CompactFlash card images for the X/ProFile.
+The backup was the right size. Its checksum had changed. Every block of both virtual disks still matched the original. Where had the 415 changed bytes gone?
 
-- [Getting Started, version 1.0 (corrected PDF)](xprofile-utility/XProFile_Getting_Started_1_0_Corrected.pdf)
+[**The 415 bytes that changed**](xprofile-utility/HISTORY.md) follows a Terminal backup through the first two-disk boot on a Macintosh XL, the Mac app that could compare each disk separately and the signed, notarized 1.0 release.
 
-**Terminology:** A STAR is a virtual disk. TARGET 0 selects Even STAR and TARGET 1 selects Odd STAR. MODE selects the physical IDE device. This documentation-only correction does not replace the release ZIPs or their validation checksums.
+- [Illustrated development history (12-page PDF)](xprofile-utility/XProFile_Utility_Development_History.pdf)
+- [Build index and switch settings](xprofile-utility/README.md)
+- [Version 1.0, requirements and verification](xprofile-utility/RELEASE.md) · [Getting Started, corrected PDF](xprofile-utility/XProFile_Getting_Started_1_0_Corrected.pdf)
+- [Sector comparison, hardware tests and sources](xprofile-utility/SOURCES.md)
 
-X/ProFile Utility is an independent community project, not a product of Sigma Seven Systems Ltd.
+This independent utility is free to the Apple Lisa community. Please take support questions to [LisaList2.com](https://lisalist2.com/). Sigma Seven Systems Ltd. does not provide support for the utility.

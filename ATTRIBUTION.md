@@ -34,6 +34,7 @@ You can draw a new graph from those numbers without an attribution requirement. 
 
 - **LisaDAC and Lisa sound.** Daris A. Nevil designed the original LisaDAC. [warmech’s LisaDAC archive](https://github.com/warmech/lisa-lisadac) preserves hardware information and the designer’s commentary. Tom Stepleton’s [Lisavox](https://codeberg.org/stepleton/lisavox) informed the early speaker experiments.
 - **Odyssey XL.** James MacPhail of Sigma Seven Systems Ltd. created the XLerator. The [flight history](odyssey-xl/HISTORY.md) also thanks the LisaList2.com community. The [source notes](odyssey-xl/SOURCES.md) identify the X/ProFile conversion and emulation tools.
+- **X/ProFile Utility.** James MacPhail of Sigma Seven Systems Ltd. created the [X/ProFile](http://sigmasevensystems.com/xprofile.html). His public-domain CF Card Tool 1.4 and ProFile converter 1.1 provided the starting points for the [Mac utility](xprofile-utility/HISTORY.md). Justin Ried directed development, captured the Mac screens and tested cards on his Macintosh XL. OpenAI’s ChatGPT assisted with the code, interface, tests, release materials and history. The community utility is independent of Sigma Seven Systems Ltd.
 - **Lisa Office System.** Justin’s [LisaList2 account](https://lisalist2.com/index.php?topic=840.msg6444#msg6444) credits sigma7, Tom Stepleton and AlexTheCat123. Tom’s [Workshop library notes](https://lisalist2.com/lisalist1/2317.html) helped with the ToolKit build. Reports from bmwcyclist and other LisaList2 members helped narrow down a launch problem on Office System 3.1.
 - **Lisa artwork.** The script in Lisa Unbound is Apple Computer’s wordmark. The [artwork notes](lisa-unbound/SOURCES.md) trace the vector reference to Wikimedia Commons and Rocky Bergen’s Lisa 1 papercraft. Third-party artwork, names and marks remain subject to their own terms.
 
@@ -47,5 +48,6 @@ You can draw a new graph from those numbers without an attribution requirement. 
 | [TETRIS](tetris-los3/SOURCES.md) | QuickPort and Native ToolKit releases, hardware tests and contemporary LisaList2 posts |
 | [AetherWing XL](aetherwing-xl/SOURCES.md) | The first hardware launch, the timing repair and the simulated docking tests |
 | [Vortex XL](vortex-xl/SOURCES.md) | Hardware photographs, recorded scores and software checks |
+| [X/ProFile Utility](xprofile-utility/SOURCES.md) | Mac screenshots, tagged ProFile records, card comparisons and the notarized 1.0 release |
 
 For software, follow the [license guide](LICENSE). Future original software releases use the [MIT License](LICENSES/MIT.txt) by default. The existing [measurement script](odyssey-xl/lisavox-xl/data/check.py) retains the [Unlicense](LICENSES/Unlicense.txt). Earlier permissions and public domain dedications remain intact.
