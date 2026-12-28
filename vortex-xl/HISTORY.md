@@ -1,8 +1,8 @@
-# Vortex XL · From the first shot to Totality
+# Vortex XL · From the first shot to Lightspeed
 
 [Illustrated PDF](Vortex_XL_Development_History.pdf) · [Build index](README.md) · [Hardware results and sources](SOURCES.md)
 
-*Macintosh XL · December 20–21, 2026 · Development history*
+*Macintosh XL · December 20–27, 2026 · Development history*
 
 ## The last shield
 
@@ -10,7 +10,7 @@ In the last fight of P07A, Justin Ried had one shield left. The Orrery had one h
 
 Moments later, the entire field collapsed into a thin line of light. Even in a small playback window, that moment was unmistakable. It suggested a way to show the player how close the fight was to ending. What if every hit took a bite out of the sun?
 
-That was the idea behind **Totality**, the last build of Vortex XL. At the beginning of the evening we were still working out how to make the first shot land.
+That was the idea behind **Totality**, the last serial build. A few days later, a different question brought us back to the game. How much work should the XL do when the player presses the power switch?
 
 ### A vector game on a one-bit screen
 
@@ -301,7 +301,7 @@ P08 fit 3,456 bytes below the project’s 64 KiB transfer ceiling. A 62,080-byte
 
 ## The last run · One shield, again
 
-*Real hardware*
+*P08 on real hardware*
 
 Justin chose Easy for P08. It was after midnight. He had forgotten to record the Orrery this time, but he photographed both pages of the exit report.
 
@@ -323,9 +323,117 @@ Early that evening, the test was whether one shot would put 100 points on the sc
 
 > “We should probably call Vortex XL finished, at least for now.”
 
+## P09 · Two waits on the same screen
+
+*December 26–27 · From BLU to the internal X/ProFile*
+
+“For now” lasted until Justin put a CompactFlash card in the X/ProFile and pressed Apple-1 at the Lisa boot menu. The familiar game came up without a serial cable. The little program in the first Lisa disk block was new. All 62,080 bytes of **P08** were exactly the ones he had played through BLU.
+
+The reader had 512 bytes to do its job. It read 122 blocks, checked the game and its 384 bytes of padding, then handed control to the 68000 at `$004000`. On the next build the program grew to 283 blocks. That put the reader itself in the path of the incoming data. It moved down from `$020000` to `$002000` before starting the transfer.
+
+The **Odyssey XL** spaceflight demo had borrowed from Vortex XL. Now P09 borrowed Odyssey’s disk reader, its checks on compressed data and its way of showing work in progress. The Lisa drew two bars under the boot indicator. An interceptor appeared over a landscape, then a dark globe surrounded by rings.
+
+| The interceptor · 1 min 30 s | The orbital menu · 3 min 10 s |
+| --- | --- |
+| ![The P09 interceptor and five rows of memory and engine checks](figures/p09-interceptor.jpg) | ![The P09 orbital menu preparing the Orrery and hyperspace scenes](figures/p09-orbits.jpg) |
+
+*Two frames from Justin’s P09 recording. The times start with the recording. The artwork tells us which work is still in progress.*
+
+### The first picture stayed too long
+
+The software model had looked promising. With a synthetic pattern in memory, the time from entering the program to preparing the menu fell from about 180 seconds to 84. Justin’s camera caught the interceptor on screen for about **153 seconds**. The first picture was still there when the entire preparation should have finished under those test conditions.
+
+The bars gave us a clue. The first set included saving and checking memory. The next set showed the Orrery and hyperspace. Then Justin pressed the front switch after a game and waited well over a minute. His photograph caught the machine doing a final check of every byte it had put back.
+
+## P10 · What the power switch taught us
+
+*Lightspeed · Dedicated cold boot*
+
+![The P09 CRT reads Restoring XLerator and Final Byte Audit above a progress bar](figures/p09-audit.jpg)
+
+*Justin’s P09 shutdown photograph. The instruction on the screen was to keep the machine on. The player had just asked to turn it off.*
+
+Back at [P06D2](#p06d2--giving-every-byte-back), returning all 16,777,216 bytes intact had been the point of the experiment. P09 still made a compressed copy in Lisa RAM, proved it twice before play, wrote it back afterward and checked it again. On a dedicated game disk booted from power off, who would read those bytes after shutdown?
+
+P10 dropped the copy, the two comparisons and the restoration of the data. It kept the code that saves and restores the XLerator’s address mappings and the Lisa’s exception vectors. When the player pressed the front switch, a departing ship filled the screen while the program put those settings back and handed control to the ROM power service.
+
+![The departing ship above the words System Shutdown in the 1.0 illustrated preview](figures/final-shutdown.png)
+
+*The shutdown illustration introduced in P10, shown in the 1.0 software preview.*
+
+**That decision changed the rules for running the game.** P10 and 1.0 require a cold boot. Even a failed probe can destroy the previous contents of fast RAM. The internal disk payload must never be launched from BLU or MacWorks.
+
+### The second picture took just as long
+
+| On Justin’s 16 MiB machine | Interceptor to orbital menu | Orbital menu to difficulty choices |
+| --- | ---: | ---: |
+| P09 | About 153 s | About 55 s |
+| P10 | About 4 s | About 55 s |
+
+The change saved roughly two and a half minutes in the first interval. The second held steady. Now the game could tell us why. The Orrery took 15.6 seconds to prepare and the 640 hyperspace frames took 39.1 seconds. The sum, **54.7 seconds**, was almost exactly the wait visible in both recordings. [See the timing points](SOURCES.md#timing-the-two-starts).
+
+### Which parts would fit on a smaller board?
+
+A memory test can be fooled if two addresses lead to the same storage. P10 wrote distinct markers at both ends of each detected page and waited until all the writes were done before reading them back. If the second address had overwritten the first marker, the game could catch it before trusting the layout.
+
+| Detected fast RAM | How the XL draws hyperspace | Boss replay |
+| --- | --- | --- |
+| 4 MiB | Draw each frame during flight | Off |
+| 6, 8, 10 or 12 MiB | Draw each frame during flight | On |
+| 16 MiB | Play 640 prepared frames | On |
+
+The 4 MiB layout leaves a hole where the replay buffer would have been. That lets the detailed Orrery stay at its usual address. A separate test selects the 68882 or an integer table of orbit coordinates. The 68000 still runs combat on either path. All profiles keep the four sectors, eclipse, controls and speaker effects.
+
+[The 4 MiB menu](figures/final-compact.png) comes from the software model. Justin had a 16 MiB board with a 68882. The smaller boards and operation without the FPU remain unverified on physical hardware.
+
+## P10 · One drone short
+
+The [first P10 report](figures/p10-rift.jpg) ends in Rift. Four drones were still in play when the last shield went. At the bottom of the report the two final bosses have dashes where their frame rates would go. On the next photograph both spaces are filled.
+
+![P10 victory report on Justin’s XL showing the score 4970, six shields and timing figures for all three guardians](figures/p10-umbra.jpg)
+
+*P10 on the Macintosh XL. Read the score and drone count in hexadecimal and the two timing rows in decimal.*
+
+| P10 run | Score | Drones down | Shields left | Play fps | Warden | Leviathan | Orrery |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Rift | 7,900 | 52 | 0 | 25.7 | 30.8 | — | — |
+| Umbra | 18,800 | 107 | 6 | 26.0 | 33.9 | 21.8 | 22.7 |
+
+The winning run recorded zero dropped ticks. All 1,024 mapping tags were restored and ten exception vectors verified. The new line at the bottom also put a number on the last step from selection into play. Both runs reported **1.4 seconds** for launch.
+
+The score field reads `4970`. That is 18,800 points. Three guardians account for 8,100, leaving 10,700 for drones. The count beside **DRONES DOWN** is `6B`, or 107 of 108. The gap to a perfect game was 100 points, the value of that first shot in P01.
+
+## 1.0 · One more game
+
+*RC1 and Final · December 27*
+
+The loss in Rift had exposed one more problem. Once the ship was gone, how was the player supposed to know which key would bring the menu back? The machine already knew how to shut down. The screen gave no hint.
+
+RC1 put the choices on both **Shield Lost** and **Singularity Sealed**. Space or a click tries again at the same difficulty. A number starts a different game. **M** goes straight to the menu. **Q** takes the player to an illustrated thank-you screen with the score, sector and drone count in decimal. The front switch works from any of the three screens.
+
+| After a loss | After a scripted victory |
+| --- | --- |
+| ![Shield Lost with retry, difficulty, menu, end and shutdown controls](figures/final-loss.png) | ![Thank-you card showing 18900 points and options for the menu, diagnostics or shutdown](figures/final-farewell.png) |
+
+*Two separate 1.0 software captures. The perfect score on the card belongs to the scripted pilot.*
+
+### What the R key remembers
+
+Press **R** on the thank-you screen and the menu is ready. Press **D** first and you leave the game for the diagnostic reports. Now **R** checks the hardware and prepares the graphics all over again. Both paths get back to the same place. Only the first keeps the 640 frames.
+
+That was also why **M** could be quick. The game kept its prepared graphics in fast RAM while it showed either screen. During a fight, **Q** stayed safely out of the way. The player had to pause with **P** and press **Q** afresh.
+
+Justin tested RC1 from the internal X/ProFile. Both routes felt almost instantaneous, whether he pressed **M** directly or went through the farewell screen with **Q** and then **R**. He also confirmed that the front switch powered down the XL from the farewell screen. In the Final software tests the returns took about 0.15 seconds. The game built the Orrery and the hyperspace frames only once per session.
+
+### Seven rows of lettering
+
+The last change was the version lettering on the menu, farewell and reports. Seven rows of pixels differed on the menu and seven on the farewell card. Inside the 121,434-byte expanded kernel, every difference fell inside the packed menu. The logic, timing, sound and shutdown behavior stayed as tested in RC1.
+
+At the start of the project, an early test asked the player to hold down the fire button and watch the score. The last test began after the shooting stopped. It was about how quickly the player could go back and get that missing drone.
+
 ## Sources and method · How to read the evidence
 
-This account follows the December 20–21, 2026 play sessions in Pacific time. The test machine was a Macintosh XL with a Sigma Seven Systems XLerator, a 16 MHz 68000, a peripheral 68882, 16 MiB of accelerator RAM, 2 MiB of ordinary Lisa RAM, 3A ROMs and a 608 × 431 square-pixel monochrome display. All game audio came through the built-in speaker. Vortex XL did not use the LisaDAC.
+This account follows the December 20–21 and December 26–27, 2026 sessions in Pacific time. The test machine was a Macintosh XL with a Sigma Seven Systems XLerator, a 16 MHz 68000, a peripheral 68882, 16 MiB of accelerator RAM, 2 MiB of ordinary Lisa RAM, 3A ROMs and a 608 × 431 square-pixel monochrome display. All game audio came through the built-in speaker. Vortex XL did not use the LisaDAC.
 
 ### The development record
 
@@ -335,13 +443,15 @@ This account follows the December 20–21, 2026 play sessions in Pacific time. T
 
 **P08.** The feasibility study records what was visible in the P07A footage. The release guide, ENGINEERING.md, Build_Manifest.json and game sources document what went into Totality. The 22 archived release tests include scripted wins on Easy, Normal and Hard. Those pilots scored 18,900. Justin’s photographed run scored 18,300.
 
+**Direct boot through 1.0.** The P08 disk experiment, P09 and P10 engineering notes, two startup recordings and the exit reports trace the change in memory policy. The RC1 test notes, Final release record and software comparisons document the last menu changes. The [source notes](SOURCES.md#where-the-hardware-record-ends) separate Justin’s RC1 results from the Final software checks.
+
 ### Photographs and model output
 
-Justin’s eight CRT photographs cover P06D1, P06D2 and the paired exit reports for P06, P07A and P08. The scores and rates in the preceding table come from those reports. The player’s observations come from his contemporaneous test notes. The illustrated edition uses the saved P08 title and stills from the project’s previews for scenes without a corresponding hardware photograph.
+Justin’s first eight CRT photographs cover P06D1, P06D2 and the paired exit reports for P06, P07A and P08. Three more show the P09 audit and two P10 reports. The scores and rates in the hardware tables come from those reports. The player’s observations come from his contemporaneous test notes. The opening menu, shutdown and farewell illustrations come from the Final software captures. The P09 loading images are frames from the filmed CRT.
 
 **Reading the display.** The report prints frame rates in decimal and most other counters in hexadecimal. DRONES DOWN on P08 reads 00000066. FAST BYTES RESTORED reads 01000000 and TAGS RESTORED reads 00000400. These are 102 drones, 16 MiB and 1,024 tags.
 
-For this history we checked the archived SHA-256 lists against 1,780 entries in fifteen packages and read the recorded test results. The Sector Lab was reviewed separately. No new hardware run or simulation was performed. The hardware figures describe these individual sessions on Justin’s machine.
+The first edition checked 1,780 SHA-256 entries in fifteen packages. The disk chapters add 1,369 checked entries in nine packages. The Sector Lab was reviewed separately. This edition uses the recorded results. No new benchmark was run for the history. The hardware figures describe these individual sessions on Justin’s machine.
 
 [Inspect the hardware reports and test notes](SOURCES.md) · [Back to Apple Lisa projects](../README.md)
 
