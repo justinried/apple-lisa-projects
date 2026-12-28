@@ -66,10 +66,10 @@ In the first playable version, you could fly right through the largest object in
 
 ## Vortex XL · Macintosh XL
 
-With one shield left and the Orrery down to its last hit, Justin could read the numbers at the top of the screen. Could the player see the same thing in the spinning machinery? In *Totality*, each hit took another bite out of the sun.
+The first test was worth 100 points. Hold the fire button and hit the drone directly ahead. By the time Justin beat the Orrery on the disk version, those same 100 points were all that stood between him and a perfect score.
 
-[**From the first shot to Totality**](vortex-xl/HISTORY.md) follows eight builds of a native 68000 tunnel shooter. It traces a ghost ship to four old drawings, shows how the XLerator made slow-motion replays possible, and follows the changes that let Justin fight his way through Umbra.
+[**From the first shot to Lightspeed**](vortex-xl/HISTORY.md) follows a native 68000 tunnel shooter from P01 to 1.0 Final. A ghost ship led back to four old drawings. A slow shutdown led to a faster start. Between them came a way to replay the last shots of a fight on a one-bit screen.
 
-- [Illustrated development history (16-page PDF)](vortex-xl/Vortex_XL_Development_History.pdf)
+- [Illustrated development history (20-page PDF)](vortex-xl/Vortex_XL_Development_History.pdf)
 - [Build index and test machine](vortex-xl/README.md)
 - [CRT photographs, scores and source notes](vortex-xl/SOURCES.md)
