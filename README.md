@@ -73,3 +73,13 @@ The first test was worth 100 points. Hold the fire button and hit the drone dire
 - [Illustrated development history (20-page PDF)](vortex-xl/Vortex_XL_Development_History.pdf)
 - [Build index and test machine](vortex-xl/README.md)
 - [CRT photographs, scores and source notes](vortex-xl/SOURCES.md)
+
+## X/ProFile Utility · macOS
+
+A companion utility for backing up, inspecting, comparing and building CompactFlash card images for the X/ProFile.
+
+- [Getting Started, version 1.0 (corrected PDF)](xprofile-utility/XProFile_Getting_Started_1_0_Corrected.pdf)
+
+**Terminology:** A STAR is a virtual disk. TARGET 0 selects Even STAR and TARGET 1 selects Odd STAR. MODE selects the physical IDE device. This documentation-only correction does not replace the release ZIPs or their validation checksums.
+
+X/ProFile Utility is an independent community project, not a product of Sigma Seven Systems Ltd.
