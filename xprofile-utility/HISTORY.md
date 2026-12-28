@@ -180,6 +180,8 @@ Omitting those eight records in R2 changed the ZIP checksum. Every file in the a
 
 Justin tried **Check Card Layout** again on Golden Gate. This time it worked. He then confirmed the verified backup, write to a spare card, read-back and automatic ejection. The [release checks](SOURCES.md#gatekeeper-and-the-card-helper) now include a real card operation from the downloaded copy.
 
+On December 27, Justin [announced X/ProFile Utility 1.0 on LisaList2](https://lisalist2.com/index.php?topic=934.0). He opened with the story of restoring his first Lisa 2/10 and getting it online with System 7.5.5. He invited questions and bug reports in the same thread.
+
 The first restore had put BLU back on the XL. By RC2, Justin could fly through Odyssey’s starfields, power down and boot straight into Vortex. With R2, a Lisa owner could bring a card of their own and ask the two questions that started with those 415 bytes. Is this the same file? Are these the same disks?
 
 [Install and verify LisaList2 R2](RELEASE.md) · [Check the measurements](SOURCES.md) · [Credits and acknowledgments](../ATTRIBUTION.md#acknowledgments)

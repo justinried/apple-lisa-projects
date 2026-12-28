@@ -76,6 +76,8 @@ A build’s own validation report often predates the physical test. The next pac
 
 The [LisaList2 R2 release](RELEASE.md) uses the original signed 1.0 app. The [current manifest](SHA256SUMS.txt) records the final download and its contents. The [historical manifest](SHA256SUMS-historical.txt) identifies the original files and the first LisaList2 ZIP.
 
+Justin’s [December 27 announcement on LisaList2](https://lisalist2.com/index.php?topic=934.0) describes the app, guide and source code. It identifies the release as 1.0. The filenames and [checksums](SHA256SUMS.txt) come from the preserved archives.
+
 | Distribution | Bytes | Contents |
 | --- | ---: | --- |
 | `XProFile_Utility_1_0_Distribution.zip` | 9,797,619 | Original app ZIP, optional XL pair and local HTML page |

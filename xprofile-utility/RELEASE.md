@@ -4,7 +4,7 @@
 
 [Getting Started (PDF)](XProFile_Getting_Started_1_0_LisaList2.pdf) · [Checksums](SHA256SUMS.txt) · [Gatekeeper investigation](HISTORY.md#gatekeeper-blocked-the-card-helper) · [Test results](SOURCES.md#gatekeeper-and-the-card-helper)
 
-Use **`XProFile_Utility_1_0_LisaList2_R2.zip`** (7,855,411 bytes). R2 fixes the packaging problem that blocked Terminal from opening `Card Session.command`. The app still displays **Community 1.0**. Its version number alone cannot identify the package.
+Get the ZIP from [Justin’s release announcement on LisaList2](https://lisalist2.com/index.php?topic=934.0). If you can’t see the attachment, sign in to the forum. Look for **`XProFile_Utility_1_0_LisaList2_R2.zip`** (7,855,411 bytes). R2 fixes the packaging problem that blocked Terminal from opening `Card Session.command`. The app still displays **Community 1.0**. Its version number alone cannot identify the package.
 
 This repository documents the release. The separate LisaList2 ZIP contains the notarized app ZIP, a four-page guide, the optional source ZIP, instructions, credits, release notes and checksums. Bring your own card or disk image. The Mac utility requires no XLerator.
 
@@ -71,7 +71,7 @@ The [repository manifest](SHA256SUMS.txt) identifies the outer ZIP and all seven
 
 ## Help and credits
 
-X/ProFile Utility is an independent project offered free of charge to the Apple Lisa community. It is not a product of Sigma Seven Systems Ltd. Please don’t contact them for support with this utility. For help, ask fellow Lisa users at [LisaList2.com](https://lisalist2.com/).
+X/ProFile Utility is an independent project offered free of charge to the Apple Lisa community. It is not a product of Sigma Seven Systems Ltd. Please don’t contact them for support with this utility. For help, suggestions or bug reports, reply in the [LisaList2 release thread](https://lisalist2.com/index.php?topic=934.0).
 
 **Help → Copy Support Information** prepares a local summary. Review it before posting. **Copy Details** can include personal file paths.
 
