@@ -78,11 +78,12 @@ The first test was worth 100 points. Hold the fire button and hit the drone dire
 
 The backup was the right size. Its checksum had changed. Every block of both virtual disks still matched the original. Where had the 415 changed bytes gone?
 
-[**The 415 bytes that changed**](xprofile-utility/HISTORY.md) follows a Terminal backup through the first two-disk boot on a Macintosh XL, the Mac app that could compare each disk separately and the signed, notarized 1.0 release.
+[**The 415 bytes that changed**](xprofile-utility/HISTORY.md) follows a Terminal backup through the first two-disk boot on a Macintosh XL and the Mac app that could compare each disk separately. One more problem surfaced after notarization. The app opened normally, but Gatekeeper blocked the helper it needed to read a card.
 
-- [Illustrated development history (12-page PDF)](xprofile-utility/XProFile_Utility_Development_History.pdf)
+- [Illustrated development history (13-page PDF)](xprofile-utility/XProFile_Utility_Development_History.pdf)
 - [Build index and switch settings](xprofile-utility/README.md)
-- [Version 1.0, requirements and verification](xprofile-utility/RELEASE.md) · [Getting Started, corrected PDF](xprofile-utility/XProFile_Getting_Started_1_0_Corrected.pdf)
+- [Community 1.0 · LisaList2 R2 release and checksums](xprofile-utility/RELEASE.md) · [Getting Started (PDF)](xprofile-utility/XProFile_Getting_Started_1_0_LisaList2.pdf)
+- [LisaList2 announcement and discussion](https://lisalist2.com/index.php?topic=934.0) · [How the Gatekeeper issue was resolved](xprofile-utility/HISTORY.md#gatekeeper-blocked-the-card-helper)
 - [Sector comparison, hardware tests and sources](xprofile-utility/SOURCES.md)
 
 This independent utility is free to the Apple Lisa community. Please take support questions to [LisaList2.com](https://lisalist2.com/). Sigma Seven Systems Ltd. does not provide support for the utility.

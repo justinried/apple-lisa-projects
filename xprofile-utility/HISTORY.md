@@ -152,14 +152,36 @@ The release kept the tested P03I2 transfer engine, setup logic, disk formats, co
 
 A preflight script reported a missing architecture immediately after compiling the Intel and Apple silicon code. The diagnostic just above it read `-verify_arch requires exactly one input file`. The script had called the tool incorrectly. Checking `lipo -archs` showed both `x86_64` and `arm64`. The missing architecture had been a false alarm.
 
-Justin built and signed the app on Golden Gate with his Developer ID Application certificate and launched the review copy. After Apple notarized the app, he stapled the ticket and checked the signature, ticket and Gatekeeper assessment. He repeated the checks on a fresh extraction of the final ZIP. Both assessments reported `source=Notarized Developer ID`.
+Justin built and signed the app on Golden Gate with his Developer ID Application certificate and launched the review copy. After Apple notarized the app, he stapled the ticket and checked the signature, ticket and Gatekeeper assessment. He repeated the checks on a fresh extraction of the original app ZIP. Both assessments reported `source=Notarized Developer ID`.
 
-An older Intel Mac running Mojave 10.14.6 showed a circle with a slash. The Intel code was present, but both slices required macOS Ventura 13.0 or later. On the MacBook running Golden Gate, Justin expanded the final ZIP, moved the app into Applications and opened it without a security dialog. That was the installation he could confirm firsthand.
+An older Intel Mac running Mojave 10.14.6 showed a circle with a slash. The Intel code was present, but both slices required macOS Ventura 13.0 or later. On the MacBook running Golden Gate, Justin expanded the original app ZIP, moved the app into Applications and opened it without a security dialog. That was the installation he could confirm firsthand.
 
 ![Community 1.0 on the MacBook. Manage Card offers setup, troubleshooting or work with local images.](figures/community-1-0.png)
 
 *Community 1.0 with the reader idle. A new user can compare a pair of files before touching a card.*
 
-The first test had put BLU back on the XL. The last paired card let the machine fly through Odyssey’s starfields, power down, then boot straight into Vortex. Someone keeping a backup could now ask two precise questions about those flights. Is this the same file? Are these the same disks?
+## Gatekeeper blocked the card helper
 
-[Explore the 1.0 example](RELEASE.md) · [Check the measurements](SOURCES.md) · [Credits and acknowledgments](../ATTRIBUTION.md#acknowledgments)
+**LisaList2 R2 · December 27**
+
+Both test programs required an XLerator. The utility could back up a card for a Lisa without one. The first LisaList2 ZIP left out the two programs and the HTML page with links to a local desktop. The revised guide showed how to use your own disks.
+
+Justin launched the installed app and chose **Write Image to Card…**. A warning appeared. Its title named a file most users would never see.
+
+![Golden Gate reports “Card Session.command” Not Opened over the Manage Card window in Community 1.0.](figures/gatekeeper-card-session.png)
+
+*The original warning. Justin could reproduce it with the read-only **Check Card Layout** button, so he could test the failure without writing a card.*
+
+Both buttons ask Terminal to open the same helper when a card session starts. The app had passed Gatekeeper’s assessment. All 11 files matched the signed release, the helper had execute permission and the stapled ticket validated. Simply launching the app never exercised that step.
+
+The next clue was a difference between the app and the helper. The helper still carried a quarantine attribute on Justin’s Mac. The app bundle itself had none. Inside the original app ZIP, eight small metadata files recorded an earlier Safari download. One belonged to `Card Session.command`.
+
+Omitting those eight records in R2 changed the ZIP checksum. Every file in the app kept its original bytes and permissions, including the helper and the stapled ticket. The app stayed at 1.0, build 1000.
+
+Justin tried **Check Card Layout** again on Golden Gate. This time it worked. He then confirmed the verified backup, write to a spare card, read-back and automatic ejection. The [release checks](SOURCES.md#gatekeeper-and-the-card-helper) now include a real card operation from the downloaded copy.
+
+On December 27, Justin [announced X/ProFile Utility 1.0 on LisaList2](https://lisalist2.com/index.php?topic=934.0). He opened with the story of restoring his first Lisa 2/10 and getting it online with System 7.5.5. He invited questions and bug reports in the same thread.
+
+The first restore had put BLU back on the XL. By RC2, Justin could fly through Odyssey’s starfields, power down and boot straight into Vortex. With R2, a Lisa owner could bring a card of their own and ask the two questions that started with those 415 bytes. Is this the same file? Are these the same disks?
+
+[Install and verify LisaList2 R2](RELEASE.md) · [Check the measurements](SOURCES.md) · [Credits and acknowledgments](../ATTRIBUTION.md#acknowledgments)
