@@ -1,0 +1,9 @@
+*.TEXT text eol=lf
+*.inc text eol=lf
+*.s text eol=lf
+*.csv text eol=lf
+*.py text eol=lf
+*.html text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.sha256 text eol=lf

@@ -1,0 +1,456 @@
+PROCEDURE LeafF(k: INTEGER; tmp: BOOLEAN; VAR f: e_name);
+BEGIN
+  IF tmp THEN f := 'LMG00.TMP' ELSE f := 'LMG00.LMT';
+  f[4] := CHR(48+k DIV 10); f[5] := CHR(48+k MOD 10)
+END;
+
+PROCEDURE PathF(k: INTEGER; disk,tmp: BOOLEAN; VAR p: pathname);
+VAR f: e_name;
+BEGIN
+  IF disk THEN
+    BEGIN
+      f := 'TRACK00.LMT';
+      f[6] := CHR(48+k DIV 10); f[7] := CHR(48+k MOD 10);
+      p := CONCAT('-#13-',f)
+    END
+  ELSE
+    BEGIN
+      LeafF(k,tmp,f);
+      p := CONCAT(rootPath,f)
+    END
+END;
+
+FUNCTION IsFileF(VAR p: pathname; VAR n: LONGINT): BOOLEAN;
+VAR q: Q_Info;
+BEGIN
+  IsFileF := FALSE;
+  QUICK_LOOKUP(lmErr,p,q);
+  IF lmErr <> 0 THEN EXIT(IsFileF);
+  IF (q.etype <> fileentry) OR (q.nwriters <> 0) THEN EXIT(IsFileF);
+  n := q.size;
+  IsFileF := n > 0
+END;
+
+FUNCTION ReadG(p: pathname; size, addr, count: LONGINT;
+               PROCEDURE gRead(done: LONGINT)): BOOLEAN;
+VAR r,e,n: INTEGER; got,actual,asked: LONGINT; ok: BOOLEAN;
+BEGIN
+  ReadG := FALSE;
+  asked := count;
+  IF NOT IsFileF(p,actual) THEN EXIT(ReadG);
+  IF (actual <> size) OR (count < 1) OR (count > size) THEN EXIT(ReadG);
+  OPEN(lmErr,p,r,[dread]);
+  IF lmErr > 0 THEN EXIT(ReadG);
+  ok := lmErr = 0;
+  WHILE ok AND (count > 0) DO
+    BEGIN
+      n := 8192;
+      IF count < n THEN n := count;
+      got := 0;
+      READ_DATA(lmErr,r,addr,n,got,sequential,0);
+      ok := (lmErr = 0) AND (got = n);
+      addr := addr+n;
+      count := count-n;
+      IF ok THEN gRead(asked-count)
+    END;
+  CLOSE_OBJECT(e,r);
+  IF lmErr = 0 THEN lmErr := e;
+  ReadG := ok AND (e = 0)
+END;
+
+FUNCTION ReadF(p: pathname; size, addr, count: LONGINT): BOOLEAN;
+  PROCEDURE QuietG(done: LONGINT);
+  BEGIN END;
+BEGIN
+  ReadF := ReadG(p,size,addr,count,QuietG)
+END;
+
+FUNCTION InspectF(p: pathname; split: BOOLEAN; VAR item: TLMItem): BOOLEAN;
+VAR h: TLMPart; n,len,s: LONGINT; i,m: INTEGER;
+BEGIN
+  InspectF := FALSE;
+  IF NOT IsFileF(p,n) THEN EXIT(InspectF);
+  IF (n < 580) OR (n > 533054) THEN EXIT(InspectF);
+  IF split THEN
+    BEGIN
+      IF n <> 372736 THEN EXIT(InspectF);
+      IF NOT ReadF(p,n,ORD(@h),96) THEN EXIT(InspectF);
+      IF (h.mark <> $4C4D5030) OR (h.part <> 1) OR (h.parts <> 2)
+        OR (h.whole <= 372736) OR (h.whole > 533054) OR (h.offset <> 0)
+        OR (h.span <> 372704) OR (h.crc <> h.head.crc)
+        OR (h.samples <> h.head.samples) THEN EXIT(InspectF);
+      len := h.whole
+    END
+  ELSE
+    BEGIN
+      IF NOT ReadF(p,n,ORD(@h.head),64) THEN EXIT(InspectF);
+      len := n
+    END;
+  WITH h.head DO
+    BEGIN
+      IF (mark <> $4C4D5430) OR (rate <> 7580) OR (pages < 2)
+        OR (pages > 4095) OR (samples <= 0) OR (samples > 1048320)
+        OR (packedLen < 0) OR (packedLen > 524288) THEN EXIT(InspectF);
+      IF 576 + pages*2 + packedLen <> len THEN EXIT(InspectF);
+      s := (samples+255) DIV 256;
+      IF s < 2 THEN s := 2;
+      IF s <> pages THEN EXIT(InspectF);
+      m := ORD(text[0]);
+      IF (m < 1) OR (m > 31) THEN EXIT(InspectF);
+      FOR i := 1 TO m DO
+        IF (ORD(text[i]) < 32) OR (ORD(text[i]) > 126) THEN EXIT(InspectF);
+      FOR i := m+1 TO 41 DO IF ORD(text[i]) <> 0 THEN EXIT(InspectF);
+      item.name := COPY('                               ',1,m);
+      FOR i := 1 TO m DO item.name[i] := text[i];
+      item.secs := (samples+3790) DIV 7580;
+      IF item.secs = 0 THEN item.secs := 1;
+      item.pages := pages;
+      item.seal := seal;
+      item.bytes := len;
+      item.crc := crc;
+      item.split := split
+    END;
+  InspectF := TRUE
+END;
+
+PROCEDURE LMScan;
+VAR i,e: INTEGER; path: pathname; n: LONGINT; found: BOOLEAN;
+BEGIN
+  IF inCall OR (lmState = lmRun) OR (lmState = lmHold) OR (lmState = lmFail) THEN EXIT(LMScan);
+  lmCount := 0;
+  lmDisk := disk;
+  lmSet := FALSE;
+  lmCode := 0;
+  lmState := lmReady;
+  lmStep := 40;
+  lmErr := 0;
+  lmSaved := 0;
+  FOR i := 1 TO 12 DO lmList[i].name := '';
+  IF NOT siteOK THEN BEGIN lmCode := 1; EXIT(LMScan) END;
+  IF hasRAM THEN LMFree;
+  IF hasRAM THEN EXIT(LMScan);
+  IF disk THEN
+    BEGIN
+      path := '-#13-PART01.LMP';
+      IF IsFileF(path,n) THEN
+        BEGIN
+          IF InspectF(path,TRUE,lmList[1]) THEN lmCount := 1
+          ELSE lmCode := 3;
+          EXIT(LMScan)
+        END;
+      IF lmErr <> 972 THEN BEGIN lmCode := 2; EXIT(LMScan) END
+    END;
+  e := 0;
+  FOR i := 1 TO 12 DO
+    BEGIN
+      PathF(i,disk,FALSE,path);
+      found := InspectF(path,FALSE,lmList[i]);
+      IF found THEN lmCount := lmCount + 1
+      ELSE IF lmErr <> 972 THEN
+        BEGIN
+          e := lmErr;
+          lmCode := 3
+        END
+    END;
+  lmErr := e;
+  IF (lmCount = 0) AND (lmCode = 0) THEN
+    IF disk THEN lmCode := 2 ELSE lmCode := 4
+END;
+
+FUNCTION CheckF(n: LONGINT; mode: INTEGER; expected: LONGINT): BOOLEAN;
+VAR v: TLMTest;
+BEGIN
+  CheckF := FALSE;
+  IF NOT hasRAM OR (n < 580) OR (n > segSize) THEN EXIT(CheckF);
+  v.addr := segBase; v.size := n; v.kind := mode; v.code := 99; v.other := 0;
+  LMValid(v);
+  lmStep := 50+v.code;
+  CheckF := (v.code = 0) AND (v.other = expected)
+END;
+
+{ Wall time for successful stages only. No error in the clock can stop I/O. }
+FUNCTION StampF: LONGINT;
+VAR t: time_rec; e: INTEGER; k: LONGINT;
+BEGIN
+  StampF := 0;
+  GET_TIME(e,t);
+  IF e <> 0 THEN BEGIN lmTimed := FALSE; EXIT(StampF) END;
+  IF (t.hour < 0) OR (t.minute < 0) THEN
+    BEGIN lmTimed := FALSE; EXIT(StampF) END;
+  k := t.hour;
+  k := 60*k + t.minute;
+  k := 60*k + t.second;
+  StampF := 1000*k + t.msec
+END;
+
+FUNCTION SpanF(a,b: LONGINT): LONGINT;
+BEGIN
+  IF b < a THEN b := b + 86400000;
+  SpanF := b-a
+END;
+
+PROCEDURE LMTake;
+VAR inputG: pathname; finalG: INTEGER;
+    beginRead, beginTest: LONGINT;
+    leftG, rightG, partG, stageG: INTEGER;
+    totalG: LONGINT;
+
+  { 104366080 = 280 pixels times the 372736 bytes on disk one. }
+  { One continuous 562-pixel bar. Spans reflect the F2 timing trial.
+    Within a span only bytes or pages already processed advance it. }
+  PROCEDURE MarkG(ph,lo,hi: INTEGER; done,whole: LONGINT);
+  VAR x: LONGINT;
+  BEGIN
+    IF (whole <= 0) OR (done < 0) OR (done > whole) THEN EXIT(MarkG);
+    x := done*(hi-lo);
+    gPulse(ph,lo + x DIV whole)
+  END;
+
+  PROCEDURE BytesG(done: LONGINT);
+  BEGIN
+    MarkG(stageG,leftG,rightG,done,totalG)
+  END;
+
+  FUNCTION FetchG(n,addr: LONGINT; ph,lo,hi: INTEGER): BOOLEAN;
+  BEGIN
+    stageG := ph;
+    leftG := lo;
+    rightG := hi;
+    totalG := n;
+    gPulse(ph,lo);
+    FetchG := ReadG(inputG,n,addr,n,BytesG)
+  END;
+
+  FUNCTION TestG(n: LONGINT; mode: INTEGER): BOOLEAN;
+  VAR v: TLMTest; loops: INTEGER;
+  BEGIN
+    TestG := FALSE;
+    IF NOT hasRAM OR (n < 580) OR (n > segSize) THEN EXIT(TestG);
+    IF mode = 1 THEN gPulse(2,partG)
+    ELSE IF mode = 2 THEN gPulse(4,310)
+    ELSE gPulse(6,310);
+    v.addr := segBase; v.size := n; v.kind := mode+4;
+    v.code := 99; v.other := 0; v.restart := 0;
+    loops := 0;
+    REPEAT
+      LMValid(v);
+      loops := loops+1;
+      IF (v.code >= 7) AND (v.code <= 9) THEN CASE v.code OF
+        7: IF mode = 1 THEN MarkG(2,partG,partG+30,v.other,372736)
+           ELSE MarkG(4,310,322,v.other,n-372736);
+        8: IF mode = 0 THEN MarkG(6,310,362,v.other,awaiting.bytes)
+           ELSE MarkG(6,322,362,v.other,awaiting.bytes);
+        9: MarkG(7,362,437,v.other,awaiting.pages);
+      END
+    UNTIL (v.code < 7) OR (v.code > 9) OR (loops >= 160);
+    lmStep := 50+v.code;
+    TestG := (v.code = 0) AND (v.other = awaiting.crc)
+  END;
+
+  FUNCTION FilePassF(p: pathname; n: LONGINT; verify: BOOLEAN): BOOLEAN;
+  VAR r,k,e: INTEGER; got,atPos,actual: LONGINT; ok: BOOLEAN; v: TLMTest;
+  BEGIN
+    FilePassF := FALSE;
+    IF NOT hasRAM OR (n < 580) OR (n > segSize) THEN EXIT(FilePassF);
+    IF NOT lmDisk OR (copyBase < segBase+segSize) THEN EXIT(FilePassF);
+    IF verify THEN
+      BEGIN
+        IF NOT IsFileF(p,actual) THEN EXIT(FilePassF);
+        IF actual <> n THEN EXIT(FilePassF);
+        OPEN(lmErr,p,r,[dread])
+      END
+    ELSE
+      BEGIN
+        MAKE_FILE(lmErr,p,0);
+        IF lmErr <> 0 THEN EXIT(FilePassF);
+        OPEN(lmErr,p,r,[dread,dwrite])
+      END;
+    IF lmErr > 0 THEN EXIT(FilePassF);
+    ok := lmErr = 0;
+    IF ok AND NOT verify THEN
+      BEGIN
+        { New, empty temporary file only. Request 512-byte pages once.
+          Let LOS use multiple extents. Partial reservation is a failure. }
+        actual := 0;
+        lmStep := 65;
+        ALLOCATE(lmErr,r,FALSE,(n+511) DIV 512,actual);
+        ok := (lmErr = 0) AND (actual = (n+511) DIV 512);
+        IF ok THEN lmStep := 61
+      END;
+    atPos := 0;
+    WHILE ok AND (atPos < n) DO
+      BEGIN
+        k := 8192;
+        IF n-atPos < k THEN k := n-atPos;
+        got := 0;
+        IF verify THEN READ_DATA(lmErr,r,copyBase,k,got,sequential,0)
+        ELSE WRITE_DATA(lmErr,r,segBase+atPos,k,got,sequential,0);
+        ok := (lmErr = 0) AND (got = k);
+        IF ok AND verify THEN
+          BEGIN
+            v.addr := segBase+atPos; v.size := k; v.kind := 3; v.code := 99;
+            v.other := copyBase;
+            LMValid(v);
+            ok := v.code = 0
+          END;
+        atPos := atPos+k;
+        IF ok THEN
+          IF verify THEN
+            BEGIN
+              IF lmReuse THEN MarkG(11,437,557,atPos,n)
+              ELSE MarkG(9,507,557,atPos,n)
+            END
+          ELSE MarkG(8,437,507,atPos,n)
+      END;
+    CLOSE_OBJECT(e,r);
+    IF lmErr = 0 THEN lmErr := e;
+    FilePassF := ok AND (e = 0)
+  END;
+
+  FUNCTION StoreF: BOOLEAN;
+  VAR i,slot: INTEGER; dest,tmp: pathname; leaf: e_name;
+      old: TLMItem; q: Q_Info; count: LONGINT;
+  BEGIN
+    StoreF := FALSE;
+    lmStep := 60;
+    dest := CONCAT(rootPath,'{!Catalog}');
+    QUICK_LOOKUP(lmErr,dest,q);
+    IF lmErr <> 0 THEN EXIT(StoreF);
+    IF (q.etype <> fileentry) OR (q.size <= 0) THEN EXIT(StoreF);
+    slot := 0;
+    FOR i := 1 TO 12 DO
+      BEGIN
+        PathF(i,FALSE,FALSE,dest);
+        QUICK_LOOKUP(lmErr,dest,q);
+        IF lmErr = 0 THEN
+          BEGIN
+            IF InspectF(dest,FALSE,old) THEN
+              IF (old.crc = awaiting.crc) AND (old.bytes = awaiting.bytes) THEN
+                BEGIN
+                  lmStep := 64;
+                  lmReuse := TRUE;
+                  markSave := StampF;
+                  gPulse(11,437);
+                  IF NOT FilePassF(dest,old.bytes,TRUE) THEN EXIT(StoreF);
+                  lmSaved := i;
+                  StoreF := TRUE;
+                  EXIT(StoreF)
+                END
+          END
+        ELSE IF lmErr <> 972 THEN EXIT(StoreF)
+        ELSE IF slot = 0 THEN
+          BEGIN
+            PathF(i,FALSE,TRUE,tmp);
+            QUICK_LOOKUP(lmErr,tmp,q);
+            IF lmErr = 972 THEN slot := i
+            ELSE IF lmErr <> 0 THEN EXIT(StoreF)
+          END
+      END;
+    lmStep := 61;
+    IF slot = 0 THEN EXIT(StoreF);
+    PathF(slot,FALSE,TRUE,tmp);
+    gPulse(8,437);
+    IF NOT FilePassF(tmp,awaiting.bytes,FALSE) THEN EXIT(StoreF);
+    lmStep := 62;
+    count := StampF;
+    lmWriteMS := SpanF(markSave,count);
+    markSave := count;
+    gPulse(9,507);
+    IF NOT FilePassF(tmp,awaiting.bytes,TRUE) THEN EXIT(StoreF);
+    gPulse(10,557);
+    lmStep := 63;
+    LeafF(slot,FALSE,leaf);
+    dest := CONCAT(rootPath,leaf);
+    QUICK_LOOKUP(lmErr,dest,q);
+    IF lmErr <> 972 THEN EXIT(StoreF);
+    RENAME_ENTRY(lmErr,tmp,leaf);
+    IF lmErr <> 0 THEN EXIT(StoreF);
+    IF NOT IsFileF(dest,count) THEN EXIT(StoreF);
+    IF count <> awaiting.bytes THEN EXIT(StoreF);
+    lmSaved := slot;
+    StoreF := TRUE
+  END;
+
+BEGIN
+  IF inCall OR (lmState <> lmReady) OR NOT siteOK OR NOT lmDisk THEN EXIT(LMTake);
+  lmCode := 5;
+  lmSaved := 0;
+  lmErr := 0;
+  IF NOT lmWait THEN
+    BEGIN
+      lmTimed := TRUE;
+      lmReuse := FALSE;
+      lmReadMS := 0;
+      lmTestMS := 0;
+      lmWriteMS := 0;
+      lmProofMS := 0
+    END;
+  beginRead := StampF;
+  IF lmWait THEN
+    BEGIN
+      partG := 104366080 DIV (awaiting.bytes+64);
+      inputG := '-#13-PART02.LMP';
+      lmStep := 46;
+      IF NOT hasRAM THEN EXIT(LMTake);
+      IF segSize <> awaiting.bytes+64 THEN EXIT(LMTake);
+      IF NOT FetchG(segSize-372736,segBase+372736,3,partG+30,310) THEN EXIT(LMTake);
+      beginTest := StampF;
+      IF NOT TestG(segSize,2) THEN
+        BEGIN
+          IF lmStep <> 53 THEN lmWait := FALSE;
+          EXIT(LMTake)
+        END;
+      lmWait := FALSE
+    END
+  ELSE
+    BEGIN
+      IF (pick < 1) OR (pick > 12) THEN EXIT(LMTake);
+      awaiting := lmList[pick];
+      IF awaiting.name = '' THEN EXIT(LMTake);
+      IF awaiting.split THEN
+        BEGIN
+          IF NOT LMRoom(awaiting.bytes+64) THEN EXIT(LMTake);
+          inputG := '-#13-PART01.LMP';
+          lmStep := 45;
+          partG := 104366080 DIV (awaiting.bytes+64);
+          IF NOT FetchG(372736,segBase,1,0,partG) THEN EXIT(LMTake);
+          beginTest := StampF;
+          IF NOT TestG(372736,1) THEN EXIT(LMTake);
+          lmReadMS := SpanF(beginRead,beginTest);
+          lmTestMS := SpanF(beginTest,StampF);
+          gPulse(2,partG+30);
+          lmWait := TRUE;
+          lmCode := 6;
+          EXIT(LMTake)
+        END;
+      IF awaiting.bytes > 372736 THEN EXIT(LMTake);
+      IF NOT LMRoom(awaiting.bytes) THEN EXIT(LMTake);
+      PathF(pick,TRUE,FALSE,inputG);
+      lmStep := 44;
+      IF NOT FetchG(segSize,segBase,5,0,310) THEN EXIT(LMTake);
+      beginTest := StampF;
+      IF NOT TestG(segSize,0) THEN EXIT(LMTake)
+    END;
+  markSave := StampF;
+  lmReadMS := lmReadMS + SpanF(beginRead,beginTest);
+  lmTestMS := lmTestMS + SpanF(beginTest,markSave);
+  gPulse(12,437);
+  lmCode := 7;
+  IF NOT StoreF THEN EXIT(LMTake);
+  gPulse(10,557);
+  finalG := lmSaved;
+  { Keep the fully validated private copy. Switching sources frees it. }
+  hasRAM := FALSE;
+  LMScan(FALSE);
+  hasRAM := TRUE;
+  IF lmState = lmFail THEN EXIT(LMTake);
+  IF (lmList[finalG].name = '') OR (lmList[finalG].crc <> awaiting.crc)
+     OR (lmList[finalG].bytes <> awaiting.bytes) THEN
+    BEGIN lmCode := 7; EXIT(LMTake) END;
+  cached := finalG;
+  lmSaved := finalG;
+  lmProofMS := SpanF(markSave,StampF);
+  lmCode := 8;
+  gPulse(10,562);
+  lmStep := 0
+END;

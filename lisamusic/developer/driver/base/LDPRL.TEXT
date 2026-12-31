@@ -1,0 +1,70 @@
+        .PROC   LD3WLOW
+; P03R. ASSEMBLE ONLY. Exclude from every link.
+; Slot 0, ID 2, result 4, pace 6, offset 8 (must be zero), key 10.
+; Mode 14, old 16, inverse 18, wanted 20. Seal 142, tail 146.
+; Requires an earlier capture and an independent reset check.
+; Mode 1 changes the byte. Modes 2 and 3 restore. No retry here.
+; Strict full-word preimage and readback. ROM byte 0 must be zero.
+        MOVEM.L D0-D3/A0-A2,-(SP)
+        MOVE.L  32(SP),A0
+        TST.W   (A0)
+        BNE.S   @8
+        CMPI.W  #$0080,2(A0)
+        BNE.S   @8
+        TST.W   4(A0)
+        BNE.S   @8
+        CMPI.W  #$3352,6(A0)
+        BNE.S   @8
+        TST.W   8(A0)
+        BNE.S   @8
+        CMPI.L  #$53315752,10(A0)
+        BNE.S   @8
+        CMPI.L  #$574F5244,142(A0)
+        BNE.S   @8
+        CMPI.L  #$454E4421,146(A0)
+        BNE.S   @8
+        MOVE.W  16(A0),D0
+        CMPI.W  #255,D0
+        BHI.S   @8
+        MOVE.W  D0,D1
+        NOT.B   D1
+        CMP.W   18(A0),D1
+        BNE.S   @8
+        MOVE.W  14(A0),D3
+        BEQ.S   @8
+        CMPI.W  #3,D3
+        BHI.S   @8
+        CMPI.W  #1,D3
+        BEQ.S   @1
+        EXG     D0,D1
+        BRA.S   @1
+@8      BRA.S   @9
+@1      CMP.W   20(A0),D1
+        BNE.S   @9
+        LSL.W   #8,D0
+        LSL.W   #8,D1
+        MOVE.L  #$00FC0000,A1
+; Each access is immediately followed by a RAM word read.
+@2      MOVE.W  (A1),D2
+        TST.W   6(A0)
+        CMP.W   D0,D2
+        BEQ.S   @5
+; A retry may see the original already present. Never store twice.
+        CMPI.W  #1,D3
+        BEQ.S   @9
+        CMP.W   D1,D2
+        BNE.S   @9
+        MOVE.W  #2,4(A0)
+        BRA.S   @9
+@5      MOVE.W  D1,(A1)
+        TST.W   6(A0)
+        MOVE.W  (A1),D2
+        TST.W   6(A0)
+        CMP.W   D1,D2
+        BNE.S   @9
+        MOVE.W  #1,4(A0)
+@9      MOVE.L  28(SP),32(SP)
+        MOVEM.L (SP)+,D0-D3/A0-A2
+        ADDQ.L  #4,SP
+        RTS
+        .END

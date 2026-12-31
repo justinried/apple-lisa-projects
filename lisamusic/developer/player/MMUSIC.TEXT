@@ -1,0 +1,15 @@
+PROGRAM MMusic;
+USES
+    {$U UObject}      UObject,
+    {$U QuickDraw}    QuickDraw,
+    {$U UDraw}        UDraw,
+    {$U UABC}         UABC,
+    {$U UMusic}       UMusic;
+CONST
+    phraseVersion = 1;
+BEGIN
+    process := TLMProc.CREATE;
+    process.Commence(phraseVersion);
+    LMPump;
+    process.Complete(TRUE)
+END.

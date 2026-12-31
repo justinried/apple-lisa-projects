@@ -1,0 +1,799 @@
+UNIT ULMSnd;
+{ P05I. Imports are independent of driver registration. Inputs are read-only.
+  Access only the tested backup volume. No write to an existing track. }
+INTERFACE
+USES
+  {$U -#BOOT-Syscall} SysCall;
+CONST
+  lmReady = 0;
+  lmRun = 1;
+  lmDone = 2;
+  lmStop = 3;
+  lmFail = 4;
+  lmHold = 5;
+  lmReset = 6;
+  lmShort = 7;
+TYPE
+  TLMItem = RECORD
+    name: STRING[31];
+    secs, pages, seal: INTEGER;
+    bytes, crc: LONGINT;
+    split: BOOLEAN
+  END;
+VAR
+  lmList: ARRAY[1..12] OF TLMItem;
+  lmState, lmStep, lmErr, lmMeter, lmCode, lmCount, lmSaved: INTEGER;
+  lmDisk, lmWait: BOOLEAN;
+  lmVolume: INTEGER; { 0 inhibits playback. 1..5 select an output table. }
+  lmTimed, lmReuse: BOOLEAN;
+  lmReadMS, lmTestMS, lmWriteMS, lmProofMS: LONGINT;
+  lmSet, lmSharing: BOOLEAN;
+  lmSetup: INTEGER;
+PROCEDURE LMInstall;
+PROCEDURE LMPause;
+PROCEDURE LMJoin;
+PROCEDURE LMNext(pick: INTEGER);
+PROCEDURE LMInit;
+PROCEDURE LMScan(disk: BOOLEAN);
+PROCEDURE LMTake(pick: INTEGER; PROCEDURE gPulse(phase,edge: INTEGER));
+PROCEDURE LMStart(pick: INTEGER);
+PROCEDURE LMClose;
+
+IMPLEMENTATION
+CONST
+  idMusic = $4C4D0509;
+  psOpen = $4F50454E;
+  psStat = $53544154;
+  psSave = $53415645;
+  psTest = $54455354;
+  psPlay = $504C4159;
+  psDrop = $44524F50;
+  psGo   = $4F4E0000;
+  psEnd  = $4A4E0000;
+  psFull = $46550000;
+  psHalt = $53540000;
+  psReset = $49520000;
+TYPE
+  TLMBlock = RECORD
+    buf: PACKED ARRAY[0..511] OF CHAR;
+    ck: LONGINT
+  END;
+  TLMPack = RECORD
+    fenceA: LONGINT;
+    msg: dctype;
+    fenceB: LONGINT
+  END;
+  TLMHead = RECORD
+    mark: LONGINT;
+    rate, pages: INTEGER;
+    samples, packedLen: LONGINT;
+    seal: INTEGER;
+    text: PACKED ARRAY[0..41] OF CHAR;
+    crc: LONGINT
+  END;
+  TLMPart = RECORD
+    mark: LONGINT;
+    part, parts: INTEGER;
+    whole, offset, span, crc, samples, pieceCRC: LONGINT;
+    head: TLMHead
+  END;
+  TLMTest = RECORD
+    addr, size: LONGINT;
+    kind, code: INTEGER;
+    other: LONGINT;
+    restart: LONGINT;
+    work: ARRAY[1..13] OF LONGINT
+  END;
+VAR
+  hasRAM, inShop, siteOK: BOOLEAN;
+  segRef, cached: INTEGER;
+  segBase, segSize: LONGINT;
+  rootPath: STRING[16];
+  copyBase, markSave: LONGINT;
+  awaiting: TLMItem;
+  claim: LONGINT;
+  savedSum, savedByt, heldKey, fileMade, fileEdit: LONGINT;
+  inCall: BOOLEAN;
+
+PROCEDURE LMCheck(VAR b: TLMBlock); EXTERNAL;
+
+PROCEDURE LMValid(VAR v: TLMTest); EXTERNAL;
+
+PROCEDURE InspectKit; FORWARD;
+
+PROCEDURE LMInit;
+VAR boot: e_name;
+BEGIN
+  lmSharing := FALSE;
+  copyBase := 0;
+  lmTimed := FALSE;
+  lmReuse := FALSE;
+  lmState := lmReady;
+  lmStep := 0;
+  lmCode := 0;
+  lmErr := 0;
+  lmMeter := 0;
+  lmSaved := 0;
+  fileMade := 0; fileEdit := 0;
+  lmVolume := 3;
+  heldKey := 0;
+  savedSum := 0;
+  savedByt := -1;
+  inCall := FALSE;
+  hasRAM := FALSE;
+  lmWait := FALSE;
+  cached := 0;
+  boot := '';
+  OSBOOTVOL(lmErr,boot);
+  inShop := boot = '#2#1';
+  siteOK := (lmErr = 0) AND (inShop OR (boot = '#11'))
+    AND (SIZEOF(TLMHead) = 64) AND (SIZEOF(TLMPart) = 96)
+    AND (SIZEOF(TLMTest) = 72);
+  IF inShop THEN rootPath := '-PARAPORT-' ELSE rootPath := '-#BOOT-';
+  LMScan(FALSE);
+  lmSet := NOT inShop;
+  IF lmSet THEN lmCode := 0;
+  InspectKit
+END;
+
+PROCEDURE LMPause;
+{ Only between inactive event passes. No document bound and no I/O pending. }
+VAR err: INTEGER; dt: timestmp_interval; unused: time_rec;
+BEGIN
+  dt.sec := 0; dt.msec := 100;
+  unused.year := 1984; unused.day := 1;
+  unused.hour := 0; unused.minute := 0;
+  unused.second := 0; unused.msec := 0;
+  DELAY_TIME(err,dt,unused)
+END;
+
+PROCEDURE LMFree;
+BEGIN
+  cached := 0;
+  lmWait := FALSE;
+  IF hasRAM THEN
+    BEGIN
+      CLOSE_DATASEG(lmErr,segRef);
+      IF lmErr <> 0 THEN
+        BEGIN
+          lmStep := 47; lmState := lmFail;
+          EXIT(LMFree)
+        END;
+      hasRAM := FALSE
+    END
+END;
+
+PROCEDURE LMClose;
+BEGIN
+  IF inCall THEN EXIT(LMClose);
+  IF lmState = lmRun THEN LMJoin;
+  IF hasRAM AND (lmState <> lmHold) AND (lmState <> lmRun) THEN LMFree
+END;
+
+FUNCTION LMRoom(amount: LONGINT): BOOLEAN;
+VAR path: pathname; room: LONGINT;
+BEGIN
+  LMRoom := FALSE;
+  LMFree;
+  IF hasRAM THEN EXIT(LMRoom);
+  lmStep := 43;
+  IF (amount < 580) OR (amount > 533118) THEN EXIT(LMRoom);
+  segSize := amount;
+  path := '-#BOOT-LMA6BUF';
+  { On import, compare in a separate aligned tail of the private segment.
+    The track's validation bounds remain exact. No large array on the stack. }
+  room := ((amount + 511) DIV 512)*512;
+  copyBase := 0;
+  IF lmDisk THEN room := room + 8192;
+  MAKE_DATASEG(lmErr,path,room,0,segRef,segBase,8,ds_private);
+  IF lmErr > 0 THEN EXIT(LMRoom);
+  hasRAM := TRUE;
+  IF lmDisk THEN copyBase := segBase + room - 8192;
+  LMRoom := (lmErr = 0) AND (segBase = $E40000)
+END;
+
+{$I LMFILES.TEXT}
+PROCEDURE LMSpare;
+{ Give the foreground process a turn between synchronous calls.
+  Never dispatch a nested event or yield inside the driver. }
+VAR err: INTEGER;
+BEGIN
+  IF lmSharing THEN Yield_CPU(err,TRUE)
+END;
+
+FUNCTION CheckDriver(path: pathname): BOOLEAN;
+VAR
+  ref, i, err: INTEGER;
+  q: Q_Info;
+  got: LONGINT;
+  b: TLMBlock;
+  want: ARRAY[0..41] OF LONGINT;
+  ok: BOOLEAN;
+BEGIN
+  CheckDriver := FALSE;
+  QUICK_LOOKUP(lmErr,path,q);
+  IF lmErr <> 0 THEN EXIT(CheckDriver);
+  IF (q.etype <> fileentry) OR (q.size <> 21504)
+    OR (q.nwriters <> 0) THEN EXIT(CheckDriver);
+  fileMade := q.DTC; fileEdit := q.DTM;
+  { Per-block CRC values cover the header, code, song and padding. }
+  want[0] := -2045136888;
+  want[1] := -1095919880;
+  want[2] := 891117737;
+  want[3] := 1019536382;
+  want[4] := 613654731;
+  want[5] := 1680409512;
+  want[6] := -573911072;
+  want[7] := 1652042522;
+  want[8] := -899708815;
+  want[9] := -844009450;
+  want[10] := 1848308077;
+  want[11] := -1535888107;
+  want[12] := -400889380;
+  want[13] := -212420409;
+  want[14] := -239167168;
+  want[15] := 1109415472;
+  want[16] := 370293642;
+  want[17] := 1274130699;
+  want[18] := -1734194688;
+  want[19] := 519897709;
+  want[20] := -1297451656;
+  want[21] := -1297451656;
+  want[22] := -1786023253;
+  want[23] := -1297451656;
+  want[24] := -731366412;
+  want[25] := -566517052;
+  want[26] := 914295207;
+  want[27] := -1028872400;
+  want[28] := -1968093756;
+  want[29] := -1183558255;
+  want[30] := 553255549;
+  want[31] := 398246337;
+  want[32] := -1297451656;
+  want[33] := -1297451656;
+  want[34] := -1297451656;
+  want[35] := -1297451656;
+  want[36] := -1297451656;
+  want[37] := -1297451656;
+  want[38] := -1297451656;
+  want[39] := -1297451656;
+  want[40] := -1297451656;
+  want[41] := -155496206;
+  OPEN(lmErr,path,ref,[dread]);
+  IF lmErr > 0 THEN EXIT(CheckDriver);
+  ok := lmErr = 0;
+  i := 0;
+  WHILE ok AND (i < 42) DO
+    BEGIN
+      got := 0;
+      READ_DATA(lmErr,ref,ORD(@b),512,got,sequential,0);
+      ok := (lmErr = 0) AND (got = 512);
+      IF ok THEN
+        BEGIN
+          LMCheck(b);
+          ok := b.ck = want[i]
+        END;
+      i := i + 1;
+      IF ok AND ((i MOD 4) = 0) THEN LMSpare
+    END;
+  CLOSE_OBJECT(err,ref);
+  IF lmErr = 0 THEN lmErr := err;
+  CheckDriver := ok AND (err = 0)
+END;
+
+FUNCTION GoodFile: BOOLEAN;
+BEGIN
+  lmStep := 11;
+  GoodFile := CheckDriver('-#BOOT-SYSTEM.CD_LMUS6A')
+END;
+
+PROCEDURE InspectKit;
+VAR q: Q_Info; path: pathname; boot: e_name;
+
+  FUNCTION Present(p: pathname; amount: LONGINT): BOOLEAN;
+  BEGIN
+    Present := FALSE;
+    QUICK_LOOKUP(lmErr,p,q);
+    IF lmErr <> 0 THEN EXIT(Present);
+    Present := (q.etype = fileentry) AND (q.nwriters = 0)
+      AND (q.size > 0) AND ((amount = 0) OR (q.size = amount))
+  END;
+
+BEGIN
+  { Read only. The install button is available only on a complete boot copy. }
+  lmSetup := 5; lmStep := 80;
+  OSBOOTVOL(lmErr,boot);
+  IF (lmErr <> 0) OR (boot <> '#11') OR NOT siteOK THEN EXIT(InspectKit);
+  lmSetup := 2; lmStep := 81;
+  path := '-#BOOT-{!Catalog}';
+  QUICK_LOOKUP(lmErr,path,q);
+  IF lmErr <> 0 THEN EXIT(InspectKit);
+  IF (q.etype <> fileentry) OR (q.size <= 0) THEN EXIT(InspectKit);
+  IF NOT Present('-#BOOT-{T571}OBJ',0) THEN EXIT(InspectKit);
+  IF NOT Present('-#BOOT-{T571}ICON',814) THEN EXIT(InspectKit);
+  IF NOT Present('-#BOOT-{T571}PHRASE',0) THEN EXIT(InspectKit);
+  IF NOT Present('-#BOOT-{T571}SONGS',69120) THEN EXIT(InspectKit);
+  IF NOT Present('-#BOOT-{T571}DAC',21504) THEN EXIT(InspectKit);
+  lmSetup := 4; lmStep := 82;
+  path := '-#BOOT-SYSTEM.CD_LMUS6A';
+  QUICK_LOOKUP(lmErr,path,q);
+  IF lmErr = 0 THEN
+    BEGIN
+      IF GoodFile THEN lmSetup := 0;
+      EXIT(InspectKit)
+    END;
+  IF lmErr <> 972 THEN EXIT(InspectKit);
+  lmStep := 83; path := '-#BOOT-{T571}STAGE';
+  QUICK_LOOKUP(lmErr,path,q);
+  IF lmErr <> 972 THEN EXIT(InspectKit);
+  lmSetup := 1; lmStep := 0; lmErr := 0
+END;
+
+FUNCTION StageCopy(src,tmp: pathname): BOOLEAN;
+VAR r,w,e,i: INTEGER; ok: BOOLEAN; buf: TLMBlock; got: LONGINT;
+BEGIN
+  StageCopy := FALSE;
+  OPEN(lmErr,src,r,[dread]);
+  IF lmErr > 0 THEN EXIT(StageCopy);
+  ok := FALSE;
+  IF lmErr = 0 THEN
+    BEGIN
+      MAKE_FILE(lmErr,tmp,0);
+      IF lmErr = 0 THEN
+        BEGIN
+          OPEN(lmErr,tmp,w,[dread,dwrite]);
+          IF lmErr <= 0 THEN
+            BEGIN
+              ok := lmErr = 0;
+              i := 0;
+              WHILE ok AND (i < 42) DO
+                BEGIN
+                  got := 0;
+                  READ_DATA(lmErr,r,ORD(@buf),512,got,sequential,0);
+                  ok := (lmErr = 0) AND (got = 512);
+                  IF ok THEN
+                    BEGIN
+                      got := 0;
+                      WRITE_DATA(lmErr,w,ORD(@buf),512,got,sequential,0);
+                      ok := (lmErr = 0) AND (got = 512)
+                    END;
+                  i := i + 1
+                END;
+              CLOSE_OBJECT(e,w);
+              IF lmErr = 0 THEN lmErr := e
+            END
+        END
+    END;
+  CLOSE_OBJECT(e,r);
+  IF lmErr = 0 THEN lmErr := e;
+  StageCopy := ok AND (lmErr = 0)
+END;
+
+PROCEDURE LMInstall;
+VAR src,tmp,dest: pathname; q: Q_Info; leaf: e_name;
+BEGIN
+  IF (lmSetup <> 1) OR (lmState <> lmReady) OR inCall OR lmDisk OR lmWait THEN EXIT(LMInstall);
+  InspectKit;
+  IF lmSetup <> 1 THEN EXIT(LMInstall);
+  lmSetup := 3; lmStep := 84;
+  src := '-#BOOT-{T571}DAC'; tmp := '-#BOOT-{T571}STAGE';
+  leaf := 'SYSTEM.CD_LMUS6A'; dest := CONCAT('-#BOOT-',leaf);
+  IF NOT CheckDriver(src) THEN EXIT(LMInstall);
+  lmStep := 85;
+  IF NOT StageCopy(src,tmp) THEN EXIT(LMInstall);
+  lmStep := 86;
+  IF NOT CheckDriver(tmp) THEN EXIT(LMInstall);
+  lmStep := 87;
+  QUICK_LOOKUP(lmErr,dest,q);
+  IF lmErr <> 972 THEN EXIT(LMInstall);
+  RENAME_ENTRY(lmErr,tmp,leaf);
+  IF lmErr <> 0 THEN EXIT(LMInstall);
+  IF NOT GoodFile THEN EXIT(LMInstall);
+  lmStep := 0; lmErr := 0; lmSetup := 0
+END;
+
+PROCEDURE SetPos(VAR pos: cd_position);
+BEGIN
+  pos.slot := 1;
+  pos.chan := 0;
+  pos.dev := 0
+END;
+
+FUNCTION IsOurs: BOOLEAN;
+VAR pos: cd_position; meta: cd_infobuf; fs: fs_info; path: pathname;
+BEGIN
+  IsOurs := FALSE;
+  SetPos(pos);
+  CDINFO(lmErr,pos,meta);
+  IF lmErr <> 0 THEN EXIT(IsOurs);
+  IF (meta.cd_driverid <> idMusic) OR (meta.cd_drvrname <> '#1')
+    OR (meta.cd_devt <> seqdev) OR meta.cd_perm THEN EXIT(IsOurs);
+  path := '-#1';
+  LOOKUP(lmErr,path,fs);
+  IF (lmErr <> 0) OR (path <> '-#1') THEN EXIT(IsOurs);
+  IF fs.otype <> device_t THEN EXIT(IsOurs);
+  IsOurs := (fs.name = '#1') AND (fs.slot_no = 1)
+    AND (fs.iochannel = 0) AND (fs.devicenumb = 0)
+    AND (fs.devt = seqdev) AND NOT fs.blockstructured AND NOT fs.mounted
+END;
+
+FUNCTION Connect: BOOLEAN;
+VAR
+  boot: e_name; pos: cd_position; meta: cd_infobuf;
+  ids: slot_array; path: pathname; fs: fs_info;
+BEGIN
+  Connect := FALSE;
+  lmStep := 10;
+  IF (SIZEOF(dctype) <> 44) OR (SIZEOF(TLMPack) <> 52)
+     OR (SIZEOF(TLMBlock) <> 516) THEN EXIT(Connect);
+  OSBOOTVOL(lmErr,boot);
+  IF (lmErr <> 0) OR (boot <> '#11') THEN EXIT(Connect);
+  IF NOT GoodFile THEN EXIT(Connect);
+  lmStep := 12;
+  SetPos(pos);
+  CDINFO(lmErr,pos,meta);
+  IF lmErr = 0 THEN
+    BEGIN
+      { The private temporary registration can outlive this window.
+        Never scan or replace an occupied slot. }
+      Connect := IsOurs;
+      EXIT(Connect)
+    END;
+  IF lmErr <> 751 THEN EXIT(Connect);
+  path := '-#1';
+  LOOKUP(lmErr,path,fs);
+  IF (lmErr <> 971) OR (path <> '-#1') THEN EXIT(Connect);
+  lmStep := 13;
+  CARDS_EQUIPPED(lmErr,ids);
+  IF lmErr <> 0 THEN EXIT(Connect);
+  IF (ids[1] <> 128) OR (ids[2] <> 2) OR (ids[3] <> 0)
+     THEN EXIT(Connect);
+  lmStep := 14;
+  CDINFO(lmErr,pos,meta);
+  IF lmErr <> 751 THEN EXIT(Connect);
+  meta.cd_driverid := idMusic;
+  meta.cd_perm := FALSE;
+  meta.cd_drvrname := 'LMUS6A';
+  meta.cd_devt := seqdev;
+  CDMAKE(lmErr,pos,meta);
+  IF lmErr <> 0 THEN EXIT(Connect);
+  lmStep := 15;
+  Connect := IsOurs
+END;
+
+PROCEDURE WipePkt(VAR p: TLMPack);
+VAR i: INTEGER;
+BEGIN
+  p.fenceA := 0;
+  p.fenceB := 0;
+  WITH p.msg DO
+    BEGIN
+      dcversion := 0;
+      dccode := 0;
+      FOR i := 0 TO 9 DO dcdata[i] := 0
+    END
+END;
+
+{ Always send a fresh local record on the Lisa user stack. No handles,
+  object addresses, open files or borrowed packet pointers survive a call. }
+FUNCTION SendPkt(VAR p: TLMPack; op, token: LONGINT): BOOLEAN;
+VAR path: pathname; adr: LONGINT;
+BEGIN
+  SendPkt := FALSE;
+  LMSpare;
+  adr := ORD(@p.msg);
+  IF (adr < $00F60004) OR (adr > $00F7FFD0) OR ODD(adr)
+    THEN EXIT(SendPkt);
+  IF NOT IsOurs THEN EXIT(SendPkt);
+  WipePkt(p);
+  p.fenceA := 98765;
+  p.fenceB := 56789;
+  WITH p.msg DO
+    BEGIN
+      dcversion := 3;
+      dccode := $424B;
+      dcdata[0] := $50303549;
+      dcdata[1] := op;
+      dcdata[9] := $454E4421;
+      IF op = psPlay THEN
+        BEGIN
+          IF (token <> psGo) AND (token <> psEnd) THEN EXIT(SendPkt);
+          IF (savedByt < 0) OR (savedByt > 255) THEN EXIT(SendPkt);
+          dcdata[2] := savedSum;
+          dcdata[3] := savedByt;
+          dcdata[4] := 255 - savedByt;
+          dcdata[5] := -1577119482;
+          dcdata[6] := 2048;
+          dcdata[7] := $53314C4F;
+          dcdata[8] := token + heldKey
+        END
+    END;
+  path := '-#1';
+  lmErr := -1;
+  DEVICE_CONTROL(lmErr,path,p.msg);
+  WITH p.msg DO
+    SendPkt := (lmErr = 0) AND (path = '-#1') AND (p.fenceA = 98765)
+      AND (p.fenceB = 56789) AND (dcversion = 3) AND (dccode = $424B)
+      AND (dcdata[0] = $50303549) AND (dcdata[1] = op)
+      AND (dcdata[9] = $454E4421)
+END;
+
+FUNCTION Plain(VAR p: TLMPack; ph, code: LONGINT): BOOLEAN;
+VAR i: INTEGER;
+BEGIN
+  Plain := FALSE;
+  WITH p.msg DO
+    BEGIN
+      FOR i := 3 TO 7 DO IF dcdata[i] <> 0 THEN EXIT(Plain);
+      Plain := (dcdata[2] = ph) AND (dcdata[8] = code)
+    END
+END;
+
+FUNCTION GotPage(VAR p: TLMPack): BOOLEAN;
+BEGIN
+  WITH p.msg DO
+    GotPage := (dcdata[2] = 2048) AND (dcdata[3] = 128)
+      AND (dcdata[4] = -1577119482) AND (dcdata[5] = dcdata[6])
+      AND (dcdata[6] = dcdata[7]) AND (dcdata[8] = $4B455054)
+END;
+
+FUNCTION GetGuard(VAR p: TLMPack): BOOLEAN;
+BEGIN
+  GetGuard := FALSE;
+  IF NOT SendPkt(p,psStat,0) THEN EXIT(GetGuard);
+  WITH p.msg DO
+    BEGIN
+      IF (dcdata[2] <> 8) OR (dcdata[3] < 0) OR (dcdata[3] > 255)
+        OR (dcdata[4] <> 255 - dcdata[3]) OR (dcdata[5] <> savedSum)
+        OR (dcdata[6] <> savedSum) OR (dcdata[7] <> -1577119482)
+        OR (dcdata[8] <> psStat) THEN EXIT(GetGuard);
+      IF savedByt = -1 THEN savedByt := dcdata[3];
+      GetGuard := savedByt = dcdata[3]
+    END
+END;
+
+FUNCTION Restored(VAR p: TLMPack): BOOLEAN;
+BEGIN
+  WITH p.msg DO
+    Restored := (dcdata[2] = 5) AND (dcdata[3] = 0)
+      AND (dcdata[4] = 1) AND (dcdata[5] = 0)
+      AND (dcdata[6] = 0) AND (dcdata[7] = 2)
+END;
+
+FUNCTION DropClean: BOOLEAN;
+VAR a: TLMPack;
+BEGIN
+  DropClean := FALSE;
+  lmStep := 32;
+  IF NOT SendPkt(a,psDrop,0) THEN EXIT(DropClean);
+  IF NOT Plain(a,4,$444F4E45) THEN EXIT(DropClean);
+  lmStep := 33;
+  IF NOT SendPkt(a,psStat,0) THEN EXIT(DropClean);
+  IF NOT Plain(a,4,psStat) THEN EXIT(DropClean);
+  savedByt := -1;
+  savedSum := 0;
+  DropClean := TRUE
+END;
+
+FUNCTION ProvePlay: BOOLEAN;
+VAR a,b: TLMPack;
+BEGIN
+  ProvePlay := FALSE;
+  lmStep := 24;
+  IF NOT SendPkt(b,psTest,0) THEN EXIT(ProvePlay);
+  IF NOT GotPage(b) THEN EXIT(ProvePlay);
+  IF b.msg.dcdata[7] <> savedSum THEN EXIT(ProvePlay);
+  lmStep := 25;
+  IF NOT GetGuard(b) THEN EXIT(ProvePlay);
+  IF NOT GetGuard(a) THEN EXIT(ProvePlay);
+  lmStep := 26;
+  lmState := lmHold;
+  IF NOT SendPkt(b,psPlay,psGo) THEN EXIT(ProvePlay);
+  WITH b.msg DO
+    ProvePlay := (dcdata[2] = 9) AND (dcdata[3] = 1)
+      AND (dcdata[4] = 0) AND (dcdata[5] = 0) AND (dcdata[6] = 0)
+      AND (dcdata[7] = 1) AND (dcdata[8] = $504C0000 + heldKey)
+END;
+
+FUNCTION StartOne: BOOLEAN;
+VAR a,b: TLMPack;
+BEGIN
+  StartOne := FALSE;
+  savedByt := -1;
+  IF NOT Connect THEN EXIT(StartOne);
+  lmStep := 20;
+  IF NOT SendPkt(b,psStat,0) THEN EXIT(StartOne);
+  IF Plain(b,4,psStat) THEN
+    BEGIN
+      lmStep := 21;
+      IF NOT SendPkt(a,psOpen,0) THEN EXIT(StartOne);
+      IF NOT Plain(a,0,psOpen) THEN EXIT(StartOne);
+      IF NOT SendPkt(b,psStat,0) THEN EXIT(StartOne)
+    END;
+  IF NOT Plain(b,0,psStat) THEN EXIT(StartOne);
+  lmStep := 22;
+  IF NOT SendPkt(a,psSave,0) THEN EXIT(StartOne);
+  IF NOT GotPage(a) THEN EXIT(StartOne);
+  savedSum := a.msg.dcdata[7];
+  WipePkt(a);
+  lmStep := 23;
+  IF NOT SendPkt(b,psStat,0) THEN EXIT(StartOne);
+  IF NOT Plain(b,2,psStat) THEN EXIT(StartOne);
+  StartOne := ProvePlay
+END;
+
+FUNCTION FinishOne(keep: BOOLEAN): INTEGER;
+VAR a,b: TLMPack; resultCode: INTEGER;
+BEGIN
+  FinishOne := lmHold;
+  lmStep := 30;
+  IF NOT SendPkt(b,psPlay,psEnd) THEN EXIT(FinishOne);
+  IF NOT Restored(b) THEN EXIT(FinishOne);
+  claim := b.msg.dcdata[8];
+  IF claim = psReset + heldKey THEN resultCode := lmReset
+  ELSE IF lmSet THEN
+    BEGIN
+      IF claim = psFull + heldKey THEN resultCode := lmDone
+      ELSE IF claim = psHalt + heldKey THEN resultCode := lmStop
+      ELSE EXIT(FinishOne)
+    END
+  ELSE IF claim >= 0 THEN
+    BEGIN
+      IF (claim < $60100000 + heldKey) OR
+         (claim > $61000000 + heldKey) THEN EXIT(FinishOne);
+      claim := claim - $60000000 - heldKey;
+      IF (claim MOD 1048576) <> 0 THEN EXIT(FinishOne);
+      lmMeter := claim DIV 65536;
+      resultCode := lmDone
+    END
+  ELSE
+    BEGIN
+      IF claim < -536870912 + heldKey THEN EXIT(FinishOne);
+      claim := claim + 536870912 - heldKey;
+      IF (claim MOD 65536) <> 0 THEN EXIT(FinishOne);
+      claim := claim DIV 65536;
+      IF (cached < 1) OR (cached > 12) THEN EXIT(FinishOne);
+      IF (claim < 2) OR (claim >= lmList[cached].pages) THEN EXIT(FinishOne);
+      lmMeter := -claim;
+      resultCode := lmShort
+    END;
+  lmStep := 31;
+  IF NOT SendPkt(a,psStat,0) THEN EXIT(FinishOne);
+  IF NOT Restored(a) THEN EXIT(FinishOne);
+  IF a.msg.dcdata[8] <> psStat THEN EXIT(FinishOne);
+  IF keep AND (resultCode = lmDone) THEN
+    BEGIN
+      FinishOne := lmDone;
+      EXIT(FinishOne)
+    END;
+  IF DropClean THEN FinishOne := resultCode
+END;
+
+FUNCTION ReadSong(pick: INTEGER): BOOLEAN;
+{ The driver checks a compiled CRC for this exact 2304-byte record on
+  both the start and the join. No user track supplies card instructions. }
+VAR ref,err,k: INTEGER; n,off,got: LONGINT; q: pathname; ok: BOOLEAN;
+BEGIN
+  ReadSong := FALSE;
+  IF (pick < 1) OR (pick > 6) THEN EXIT(ReadSong);
+  IF (lmVolume < 1) OR (lmVolume > 5) THEN EXIT(ReadSong);
+  IF (NOT hasRAM) OR (segSize <> 2304) OR (segBase <> $E40000) THEN
+    IF NOT LMRoom(2304) THEN EXIT(ReadSong);
+  cached := 0;
+  lmStep := 49;
+  k := pick*5 + lmVolume;
+  off := k - 6;
+  off := off * 2304;
+  q := '-#BOOT-{T571}SONGS';
+  IF NOT IsFileF(q,n) THEN EXIT(ReadSong);
+  IF n <> 69120 THEN EXIT(ReadSong);
+  OPEN(lmErr,q,ref,[dread]);
+  IF lmErr > 0 THEN EXIT(ReadSong);
+  ok := FALSE;
+  IF lmErr = 0 THEN
+    BEGIN
+      got := 0;
+      READ_DATA(lmErr,ref,segBase,2304,got,absolute,off);
+      ok := (lmErr = 0) AND (got = 2304)
+    END;
+  CLOSE_OBJECT(err,ref);
+  IF lmErr = 0 THEN lmErr := err;
+  IF NOT ok OR (err <> 0) THEN EXIT(ReadSong);
+  heldKey := k * 256 + (255 - k);
+  ReadSong := TRUE
+END;
+
+PROCEDURE LMStart;
+VAR p: pathname; n: LONGINT;
+BEGIN
+  IF lmSetup <> 0 THEN EXIT(LMStart);
+  IF inCall OR inShop OR lmDisk OR lmWait OR NOT siteOK OR (lmState = lmHold)
+    OR (lmState = lmFail) OR (lmState = lmRun) THEN EXIT(LMStart);
+  IF (pick < 1) OR (pick > 12) THEN EXIT(LMStart);
+  IF (lmVolume < 1) OR (lmVolume > 5) THEN EXIT(LMStart);
+  heldKey := lmVolume * 256 + (255 - lmVolume);
+  lmCode := 5;
+  lmState := lmReady;
+  lmMeter := 0;
+  lmErr := 0;
+  IF lmSet THEN
+    BEGIN
+      IF NOT ReadSong(pick) THEN EXIT(LMStart)
+    END
+  ELSE IF lmList[pick].name = '' THEN EXIT(LMStart)
+  ELSE IF (cached <> pick) OR NOT hasRAM THEN
+    BEGIN
+      n := lmList[pick].bytes;
+      IF NOT LMRoom(n) THEN EXIT(LMStart);
+      PathF(pick,FALSE,FALSE,p);
+      lmStep := 48;
+      IF NOT ReadF(p,n,segBase,n) THEN EXIT(LMStart);
+      IF NOT CheckF(n,0,lmList[pick].crc) THEN EXIT(LMStart);
+      cached := pick
+    END;
+  lmCode := 0;
+  lmStep := 9;
+  lmState := lmFail;
+  inCall := TRUE;
+  IF StartOne THEN lmState := lmRun;
+  inCall := FALSE
+END;
+
+PROCEDURE LMJoin;
+BEGIN
+  IF inCall OR (lmState <> lmRun) THEN EXIT(LMJoin);
+  inCall := TRUE;
+  lmState := lmHold;
+  lmState := FinishOne(FALSE);
+  inCall := FALSE
+END;
+
+FUNCTION SameFile: BOOLEAN;
+{ This is only for an uninterrupted set, with the original owner held.
+  No driver load or registration here. A manual start always runs GoodFile. }
+VAR q: Q_Info; path: pathname; boot: e_name;
+BEGIN
+  SameFile := FALSE;
+  OSBOOTVOL(lmErr,boot);
+  IF (lmErr <> 0) OR (boot <> '#11') THEN EXIT(SameFile);
+  path := '-#BOOT-SYSTEM.CD_LMUS6A';
+  QUICK_LOOKUP(lmErr,path,q);
+  IF lmErr <> 0 THEN EXIT(SameFile);
+  SameFile := (q.etype = fileentry) AND (q.nwriters = 0)
+    AND (q.size = 21504) AND (q.DTC = fileMade) AND (q.DTM = fileEdit)
+END;
+
+PROCEDURE LMNext;
+VAR rc,why: INTEGER; ok: BOOLEAN;
+BEGIN
+  IF inCall OR (lmState <> lmRun) THEN EXIT(LMNext);
+  { Always release an imported song before moving its private mapping. }
+  IF NOT lmSet THEN
+    BEGIN
+      LMJoin;
+      IF lmState = lmDone THEN LMStart(pick);
+      EXIT(LMNext)
+    END;
+  inCall := TRUE;
+  lmState := lmHold;
+  rc := FinishOne(TRUE);
+  IF rc = lmDone THEN
+    BEGIN
+      lmStep := 34;
+      ok := SameFile;
+      IF ok THEN ok := ReadSong(pick);
+      IF ok THEN
+        BEGIN
+          IF ProvePlay THEN lmState := lmRun
+        END
+      ELSE
+        BEGIN
+          why := lmErr;
+          IF DropClean THEN BEGIN lmErr := why; lmStep := 34; lmState := lmFail END
+        END
+    END
+  ELSE lmState := rc;
+  inCall := FALSE
+END;
+
+END.

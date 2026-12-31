@@ -1,0 +1,10 @@
+segment '' MMU 1 $020000 792 bytes
+  module DRIVERAS $000000    302  LDPBASM.OBJ
+  module DRIVERMA $00012E     52  LDPBMAIN.OBJ
+  module ANSWER   $000162    128  HELLO.OBJ
+  module CONTROL  $0001E2    164  HELLO.OBJ
+  module DRIVER   $000286    136  HELLO.OBJ
+  module %%%INIT  $00030E     10  LDPBLIB.OBJ
+  module %_TERM   $000318      0  LDPBLIB.OBJ
+main program globals 0 bytes
+  descriptor   0 A5+$0210 $020136 DRIVERMA

@@ -1,0 +1,52 @@
+        .PROC   LD3QUAL
+; P03A. Pascal procedure with one VAR argument in ordinary RAM.
+; Input is 64 captured words. Return CRC32 and status after the words.
+; Do not pass a slot address. No I/O, traps, global data or callbacks.
+        MOVEM.L D0-D3/A0,-(SP)
+        MOVE.L  24(SP),A0
+        MOVEQ   #-1,D0
+        MOVEQ   #63,D1
+@1      MOVE.W  (A0)+,D2
+        EOR.B   D2,D0
+        MOVEQ   #7,D3
+@2      LSR.L   #1,D0
+        BCC.S   @3
+        EORI.L  #$EDB88320,D0
+@3      DBRA    D3,@2
+        DBRA    D1,@1
+        NOT.L   D0
+        MOVE.L  D0,(A0)
+; A0 now points just past the 64 words. Low lane is at odd offsets.
+; 1 = wrong raw type. Require all 16 bits, including the top nibble.
+        MOVEQ   #1,D1
+        TST.B   -127(A0)
+        BNE.S   @9
+        CMPI.B  #$80,-125(A0)
+        BNE.S   @9
+; 2 = wrong name at byte indices 10 through 16.
+        MOVEQ   #2,D1
+        CMPI.B  #$4C,-107(A0)
+        BNE.S   @9
+        CMPI.B  #$69,-105(A0)
+        BNE.S   @9
+        CMPI.B  #$73,-103(A0)
+        BNE.S   @9
+        CMPI.B  #$61,-101(A0)
+        BNE.S   @9
+        CMPI.B  #$44,-99(A0)
+        BNE.S   @9
+        CMPI.B  #$41,-97(A0)
+        BNE.S   @9
+        CMPI.B  #$43,-95(A0)
+        BNE.S   @9
+; 3 = prefix CRC differs. 0 = v1.1 prefix checks passed.
+        MOVEQ   #3,D1
+        CMPI.L  #$A1FF1106,D0
+        BNE.S   @9
+        MOVEQ   #0,D1
+@9      MOVE.W  D1,4(A0)
+        MOVE.L  20(SP),24(SP)
+        MOVEM.L (SP)+,D0-D3/A0
+        ADDQ.L  #4,SP
+        RTS
+        .END

@@ -1,0 +1,2 @@
+*.patch -text -diff linguist-generated=true
+*.zip binary

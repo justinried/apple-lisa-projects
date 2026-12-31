@@ -1,0 +1,547 @@
+  {$S LMPlayer}
+  PROCEDURE TLMView.Refresh(part: INTEGER);
+  VAR b: LRect;
+  BEGIN
+    IF SELF.compact THEN
+      BEGIN
+        IF part = 2 THEN SetLRect(b,18,64,207,94)
+        ELSE SetLRect(b,0,0,224,98);
+        SELF.panel.InvalLRect(b);
+        EXIT(Refresh)
+      END;
+    { Refresh both source marks on return to idle. Keep timer ticks separate. }
+    IF (part = 1) AND (lmState <> lmRun) THEN
+      BEGIN
+        SetLRect(b,185,14,202,25); SELF.panel.InvalLRect(b);
+        SetLRect(b,340,14,357,25); SELF.panel.InvalLRect(b)
+      END;
+    IF (part < 1) OR (part > 8) OR (part = 5) THEN SetLRect(b,0,0,624,276)
+    ELSE CASE part OF
+      1,4,6: SetLRect(b,13,163,590,250);
+      2: SetLRect(b,13,165,590,195);
+      3: SetLRect(b,182,32,587,137);
+      7: SetLRect(b,13,228,590,250);
+      8: SetLRect(b,183,9,470,29)
+    END;
+    SELF.panel.InvalLRect(b)
+  END;
+
+  FUNCTION TLMView.ButtonAt(lp: LPoint): INTEGER;
+  VAR j,x,y: INTEGER; can,playable,any: BOOLEAN;
+    FUNCTION Hit(left: INTEGER): BOOLEAN;
+    BEGIN
+      Hit := (x >= left) AND (x < left+80)
+    END;
+  BEGIN
+    ButtonAt := 0;
+    IF SELF.checking THEN EXIT(ButtonAt);
+    IF (lp.h < 0) OR (lp.h >= 600) OR (lp.v < 0) OR (lp.v > 250) THEN EXIT(ButtonAt);
+    x := lp.h; y := lp.v;
+    IF lmSetup <> 0 THEN
+      BEGIN
+        IF (lmSetup = 1) AND (y >= 169) AND (y < 191) AND Hit(504) THEN ButtonAt := 32;
+        EXIT(ButtonAt)
+      END;
+    any := LMSlot(SELF.track);
+    can := (lmState <> lmHold) AND (lmState <> lmFail) AND (lmState <> lmRun);
+    playable := can AND any AND (lmVolume > 0);
+    IF SELF.compact THEN
+      BEGIN
+        IF (y >= 67) AND (y < 89) THEN
+          BEGIN
+            IF Hit(121) THEN ButtonAt := 5;
+            IF Hit(23) THEN
+              IF lmState = lmRun THEN ButtonAt := 2 ELSE IF playable THEN ButtonAt := 1
+          END;
+        EXIT(ButtonAt)
+      END;
+    IF (y >= 169) AND (y < 191) THEN
+      BEGIN
+        IF lmDisk THEN
+          BEGIN
+            IF Hit(16) AND can THEN ButtonAt := 7;
+            IF Hit(122) AND can AND NOT lmWait THEN ButtonAt := 8;
+            IF Hit(228) AND can AND NOT lmWait AND LMMore THEN ButtonAt := 9;
+            IF Hit(502) AND can AND any THEN ButtonAt := 10
+          END
+        ELSE
+          BEGIN
+            IF Hit(16) AND playable THEN ButtonAt := 1;
+            IF Hit(122) AND playable AND (LMTotal > 1) THEN ButtonAt := 3;
+            IF Hit(228) AND (lmState = lmRun) THEN ButtonAt := 2;
+            IF Hit(334) AND any THEN ButtonAt := 5;
+            IF Hit(420) AND can AND LMMore THEN ButtonAt := 9;
+            IF Hit(504) AND can THEN ButtonAt := 6
+          END;
+        EXIT(ButtonAt)
+      END;
+    IF NOT can OR lmWait THEN EXIT(ButtonAt);
+    IF (x >= 184) AND (x < 584) AND (y >= 34) AND (y < 136) THEN
+      BEGIN
+        j := 1+(y-34) DIV 17;
+        IF LMSlot(j+SELF.firstRow) THEN ButtonAt := j+10
+      END;
+    IF lmDisk THEN EXIT(ButtonAt);
+    IF (y >= 10) AND (y < 29) THEN
+      BEGIN
+        IF (x >= 182) AND (x < 331) THEN ButtonAt := 30;
+        IF (x >= 336) AND (x < 461) THEN ButtonAt := 31
+      END;
+    IF (y >= 229) AND (y < 247) THEN
+      BEGIN
+        IF (x >= 94) AND (x < 165) THEN ButtonAt := 20;
+        FOR j := 1 TO 5 DO
+          IF (x >= 223+(j-1)*25) AND (x < 246+(j-1)*25) THEN ButtonAt := 20+j
+      END
+  END;
+
+  PROCEDURE TLMView.MousePress(mouseLPt: LPoint);
+  VAR k: INTEGER;
+  BEGIN
+    k := SELF.ButtonAt(mouseLPt);
+    SELF.pressed := k;
+    SELF.hot := k;
+    IF k = 32 THEN SELF.Refresh(2) ELSE IF k >= 30 THEN SELF.Refresh(8)
+    ELSE IF k >= 20 THEN SELF.Refresh(7)
+    ELSE IF k > 10 THEN SELF.Refresh(3)
+    ELSE IF k <> 0 THEN SELF.Refresh(2)
+  END;
+
+  PROCEDURE TLMView.MouseMove(mouseLPt: LPoint);
+  VAR k: INTEGER;
+  BEGIN
+    IF SELF.pressed <> 0 THEN
+      BEGIN
+        k := SELF.ButtonAt(mouseLPt);
+        IF k <> SELF.pressed THEN k := 0;
+        IF k <> SELF.hot THEN
+          BEGIN
+            SELF.hot := k;
+            IF SELF.pressed = 32 THEN SELF.Refresh(2) ELSE IF SELF.pressed >= 30 THEN SELF.Refresh(8)
+            ELSE IF SELF.pressed >= 20 THEN SELF.Refresh(7)
+            ELSE IF SELF.pressed > 10 THEN SELF.Refresh(3) ELSE SELF.Refresh(2)
+          END
+      END
+  END;
+
+  PROCEDURE TLMView.MouseRelease;
+  VAR k: INTEGER;
+  BEGIN
+    k := SELF.hot;
+    SELF.hot := 0;
+    SELF.pressed := 0;
+    IF k <> 0 THEN SELF.Perform(k)
+  END;
+
+
+  PROCEDURE TLMView.Toggle;
+  VAR win: TWindow; gp: GrafPtr; sz: Point; x,y: INTEGER;
+
+    FUNCTION Fit(p,lo,hi: INTEGER): INTEGER;
+    BEGIN
+      IF p < lo THEN p := lo;
+      IF p > hi THEN p := hi;
+      Fit := p
+    END;
+
+  BEGIN
+    { Same view, selection and sound session. Remember both positions.
+      Shrink before moving right. Return to the left before growing. }
+    win := SELF.panel.window;
+    gp := POINTER(win.wmgrID);
+    x := gp^.portRect.left - gp^.portBits.bounds.left;
+    y := gp^.portRect.top - gp^.portBits.bounds.top;
+    IF SELF.compact THEN
+      BEGIN
+        SELF.miniX := x; SELF.miniY := y;
+        SELF.compact := FALSE;
+        win.isResizable := TRUE;
+        MoveFolder(gp,Fit(SELF.fullX,4,92),Fit(SELF.fullY,40,84));
+        sz.h := 624; sz.v := 276;
+        win.ResizeTo(sz)
+      END
+    ELSE
+      BEGIN
+        SELF.fullX := x; SELF.fullY := y;
+        SELF.compact := TRUE;
+        win.isResizable := FALSE;
+        sz.h := 224; sz.v := 98;
+        win.ResizeTo(sz);
+        MoveFolder(gp,Fit(SELF.miniX,4,492),Fit(SELF.miniY,40,262))
+      END;
+    SELF.Refresh(0)
+  END;
+
+  PROCEDURE TLMView.AdvanceBar(n: INTEGER);
+  VAR duration, oldEdge, newEdge, origin, span: INTEGER;
+      textX, textY, barY, barH: INTEGER;
+
+    { The panel focuses the visible pads, as in Apple's Clock example.
+      Copy the elapsed time as one string. Leave the frame alone.
+      The progress rectangle uses an exclusive right and bottom edge. }
+    PROCEDURE TickPad;
+    VAR two: STRING[4]; bar: Rect; x: INTEGER; savedClip: RgnHandle;
+    BEGIN
+      two := '0:00';
+      two[1] := CHR(48 + n DIV 60);
+      two[3] := CHR(48 + (n MOD 60) DIV 10);
+      two[4] := CHR(48 + n MOD 10);
+      PenNormal;
+      TextFace([]);
+      TextFont(9);
+      { DrText copies 32 extra pixels. Protect the slash and duration. }
+      x := textX;
+      SetRect(bar,x,textY-16,x+StringWidth(two),textY+5);
+      savedClip := NewRgn;
+      IF savedClip <> NIL THEN
+        BEGIN
+          GetClip(savedClip);
+          ClipRect(bar);
+          SectRgn(savedClip,thePort^.clipRgn,thePort^.clipRgn);
+          TextMode(srcCopy);
+          MoveTo(x,textY);
+          DrawString(two);
+          TextMode(srcOr);
+          SetClip(savedClip);
+          DisposeRgn(savedClip)
+        END;
+      TextFont(0);
+      IF newEdge > oldEdge THEN
+        BEGIN
+          SetRect(bar,oldEdge,barY,newEdge,barY+barH);
+          PaintRect(bar)
+        END
+    END;
+
+  BEGIN
+    IF n <= SELF.seconds THEN EXIT(AdvanceBar);
+    duration := SELF.SecondsFor(SELF.track);
+    IF n > duration THEN n := duration;
+    IF SELF.compact THEN
+      BEGIN
+        textX := 67; textY := 40;
+        origin := 14; span := 196; barY := 53; barH := 4
+      END
+    ELSE
+      BEGIN
+        textX := 475; textY := 25;
+        origin := 19; span := 562; barY := 146; barH := 5
+      END;
+    oldEdge := origin + LMWidth(SELF.seconds,duration,span);
+    newEdge := origin + LMWidth(n,duration,span);
+    SELF.seconds := n;
+    SELF.panel.OnAllPadsDo(TickPad)
+  END;
+
+  PROCEDURE TLMView.Perform(key: INTEGER);
+  VAR k,i,prior,duration,nextSong: INTEGER; nowCS: LONGINT;
+    { All progress is synchronous. No event dispatch or dirtying of
+      the view between chunks. OnAllPadsDo supplies the visible clip. }
+    PROCEDURE ReportG(ph,edge: INTEGER);
+    VAR old: INTEGER; changed: BOOLEAN;
+
+      PROCEDURE InkPad;
+      VAR b: Rect;
+      BEGIN
+        PenNormal;
+        IF edge > old THEN
+          BEGIN
+            SetRect(b,19+old,146,19+edge,151);
+            PaintRect(b)
+          END;
+        IF changed THEN
+          BEGIN
+            SetRect(b,16,196,584,223); EraseRect(b);
+            TextFont(0); TextFace([]); TextMode(srcOr);
+            GStatus(ph)
+          END
+      END;
+
+    BEGIN
+      old := SELF.barFill;
+      IF (edge < old) OR (edge > 562) THEN EXIT(ReportG);
+      changed := SELF.barStep <> ph;
+      IF NOT changed AND (edge = old) THEN EXIT(ReportG);
+      SELF.barStep := ph;
+      SELF.barFill := edge;
+      SELF.panel.OnAllPadsDo(InkPad)
+    END;
+
+
+    PROCEDURE FirstSong;
+    VAR j: INTEGER;
+    BEGIN
+      SELF.track := SELF.firstRow+1;
+      FOR j := 6 DOWNTO 1 DO
+        IF LMSlot(j+SELF.firstRow) THEN SELF.track := j+SELF.firstRow
+    END;
+
+    PROCEDURE LocateSong;
+    BEGIN
+      IF SELF.track > 6 THEN SELF.firstRow := 6 ELSE SELF.firstRow := 0
+    END;
+
+    PROCEDURE BeginClock;
+    BEGIN
+      nowCS := GetTime;
+      SELF.startCS := nowCS;
+      SELF.seconds := 0;
+      wakeAt := 0
+    END;
+
+  BEGIN
+    IF SELF.checking OR (SELF.pressed <> 0) THEN EXIT(Perform);
+    IF lmSetup <> 0 THEN
+      BEGIN
+        IF (key = 32) AND (lmSetup = 1) THEN
+          BEGIN
+            SELF.checking := TRUE;
+            SELF.Refresh(0);
+            SELF.panel.window.Update(TRUE);
+            LMInstall;
+            SELF.checking := FALSE;
+            SELF.Refresh(0)
+          END;
+        EXIT(Perform)
+      END;
+    IF key = 5 THEN
+      BEGIN
+        IF SELF.compact OR (NOT lmDisk AND LMSlot(SELF.track)) THEN SELF.Toggle;
+        EXIT(Perform)
+      END;
+    IF (lmState = lmFail) OR (lmState = lmHold) THEN EXIT(Perform);
+    IF lmState = lmRun THEN
+      BEGIN
+        IF (key <> 2) AND (key <> 4) THEN EXIT(Perform);
+        IF (key = 4) AND (SELF.inSet > 0) AND (SELF.inSet < LMTotal) THEN
+          BEGIN
+            nextSong := SELF.track;
+            FOR i := 1 TO 12 DO
+              IF (nextSong = SELF.track) OR NOT LMSlot(nextSong) THEN
+                nextSong := (nextSong MOD 12)+1;
+            SELF.checking := TRUE;
+            LMNext(nextSong);
+            SELF.checking := FALSE;
+            IF lmState = lmRun THEN
+              BEGIN
+                BeginClock;
+                SELF.inSet := SELF.inSet + 1;
+                SELF.track := nextSong;
+                LocateSong;
+                IF lmSharing THEN SELF.bgStarts := SELF.bgStarts + 1
+              END
+            ELSE
+              BEGIN
+                SELF.inSet := 0;
+                IF lmState = lmReset THEN SELF.seconds := 0
+              END;
+            SELF.Refresh(0);
+            EXIT(Perform)
+          END;
+        LMJoin;
+        IF (lmState = lmShort) AND (key = 2) THEN lmState := lmStop;
+        IF lmState = lmReset THEN SELF.seconds := 0;
+        IF lmState = lmDone THEN
+          BEGIN
+            duration := SELF.SecondsFor(SELF.track);
+            SELF.AdvanceBar(duration)
+          END;
+        k := LMTotal;
+        SELF.setDone := (key = 4) AND (lmState = lmDone) AND (SELF.inSet = k);
+        SELF.inSet := 0;
+        IF (lmState = lmDone) OR (lmState = lmStop) THEN SELF.Refresh(1)
+        ELSE SELF.Refresh(0);
+        EXIT(Perform)
+      END;
+    IF lmWait AND (key <> 7) AND (key <> 10) THEN EXIT(Perform);
+    IF SELF.compact AND (key <> 1) AND (key <> 3) THEN EXIT(Perform);
+    IF (key >= 20) AND (key <= 25) THEN
+      BEGIN
+        IF NOT lmDisk THEN
+          BEGIN
+            lmVolume := key-20;
+            IF lmCode = 8 THEN lmCode := 0;
+            IF (lmState = lmDone) OR (lmState = lmStop) THEN lmState := lmReady;
+            SELF.Refresh(6)
+          END;
+        EXIT(Perform)
+      END;
+    IF (key = 1) OR (key = 3) THEN
+      BEGIN
+        IF lmDisk OR (lmVolume = 0) OR NOT LMSlot(SELF.track) THEN EXIT(Perform);
+        IF (key = 3) AND (LMTotal < 2) THEN EXIT(Perform);
+        IF key = 3 THEN SELF.inSet := 1 ELSE SELF.inSet := 0;
+        SELF.setDone := FALSE; SELF.bgStarts := 0; SELF.bgTicks := 0;
+        SELF.seconds := 0; SELF.checking := TRUE;
+        SELF.action := key;
+        SELF.Refresh(0);
+        SELF.panel.window.Update(TRUE);
+        LMStart(SELF.track);
+        BeginClock;
+        SELF.checking := FALSE;
+        IF lmState <> lmRun THEN SELF.inSet := 0;
+        SELF.Refresh(1);
+        EXIT(Perform)
+      END;
+    IF (key >= 11) AND (key <= 16) THEN
+      BEGIN
+        k := SELF.firstRow+key-10;
+        IF NOT LMSlot(k) THEN EXIT(Perform);
+        SELF.track := k;
+        lmState := lmReady; lmCode := 0
+      END
+    ELSE IF key = 9 THEN
+      BEGIN
+        IF NOT LMMore THEN EXIT(Perform);
+        SELF.firstRow := 6-SELF.firstRow;
+        FirstSong;
+        lmState := lmReady; lmCode := 0
+      END
+    ELSE IF (key = 6) OR (key = 7) OR (key = 8) OR (key = 10)
+         OR (key = 30) OR (key = 31) THEN
+      BEGIN
+        IF (key = 10) AND (NOT lmDisk OR NOT LMSlot(SELF.track)) THEN EXIT(Perform);
+        IF NOT lmDisk THEN
+          BEGIN
+            IF lmSet THEN
+              BEGIN SELF.returnTo := 30; SELF.whichSet := SELF.track END
+            ELSE
+              BEGIN SELF.returnTo := 31; SELF.whichLib := SELF.track END
+          END;
+        IF key = 7 THEN key := SELF.returnTo;
+        SELF.action := key;
+        SELF.checking := TRUE;
+        prior := SELF.barFill;
+        IF NOT lmWait THEN SELF.barFill := 0;
+        IF key = 10 THEN
+          BEGIN
+            IF lmWait THEN SELF.barStep := 3 ELSE SELF.barStep := 0
+          END;
+        IF (key = 10) AND lmWait THEN SELF.Refresh(4) ELSE SELF.Refresh(0);
+        SELF.panel.window.Update(TRUE);
+        IF key = 10 THEN
+          BEGIN
+            k := SELF.track;
+            LMTake(k,ReportG);
+            IF lmWait AND (lmCode <> 6) THEN SELF.barFill := prior;
+            IF (lmCode = 8) AND (lmSaved > 0) THEN
+              BEGIN SELF.track := lmSaved; LocateSong END
+          END
+        ELSE
+          BEGIN
+            SELF.firstRow := 0;
+            IF (key = 30) OR (key = 31) THEN
+              BEGIN
+                LMScan(FALSE);
+                lmSet := key = 30;
+                IF lmSet THEN lmCode := 0
+              END
+            ELSE LMScan(TRUE);
+            FirstSong;
+            IF NOT lmDisk THEN
+              BEGIN
+                IF lmSet THEN k := SELF.whichSet ELSE k := SELF.whichLib;
+                IF LMSlot(k) THEN BEGIN SELF.track := k; LocateSong END
+              END;
+            IF NOT LMSlot(SELF.track) AND LMMore THEN
+              BEGIN SELF.firstRow := 6; FirstSong END
+          END;
+        SELF.checking := FALSE
+      END
+    ELSE EXIT(Perform);
+    SELF.seconds := 0;
+    SELF.inSet := 0;
+    SELF.setDone := FALSE;
+    SELF.bgTicks := 0;
+    IF NOT lmWait THEN SELF.barFill := 0;
+    IF (key = 10) AND lmWait AND (lmCode = 6) THEN SELF.Refresh(4)
+    ELSE SELF.Refresh(0)
+  END;
+
+  PROCEDURE TLMView.Tick(whenCS: LONGINT);
+  VAR elapsed: LONGINT; n, duration, finishCS: INTEGER;
+
+  BEGIN
+    IF (lmState = lmRun) AND NOT SELF.checking THEN
+      BEGIN
+        IF lmSharing AND (SELF.bgTicks < 999) THEN SELF.bgTicks := SELF.bgTicks+1;
+        elapsed := whenCS - SELF.startCS;
+        duration := SELF.SecondsFor(SELF.track);
+        { Ceiling of the nominal sample duration in centiseconds plus
+          60 cs for final mute and margin. The driver must confirm FULL. }
+        finishCS := LMSpan(SELF.track) + 60;
+        IF elapsed < 0 THEN SELF.Perform(2)
+        ELSE IF (elapsed >= finishCS) AND (SELF.pressed = 0) THEN
+          BEGIN
+            SELF.Perform(4);
+            SELF.panel.window.Update(TRUE)
+          END
+        ELSE
+          BEGIN
+            IF elapsed >= duration*100 THEN n := duration
+            ELSE n := elapsed DIV 100;
+            IF n > SELF.seconds THEN SELF.AdvanceBar(n)
+          END
+      END
+  END;
+END;
+
+METHODS OF TLMSel;
+  FUNCTION TLMSel.CREATE(object: TObject; itsHeap: THeap; itsView: TView;
+                       itsKind: INTEGER; itsAnchorLPt: LPoint): TLMSel;
+  BEGIN
+    IF object = NIL THEN object := NewObject(itsHeap,THISCLASS);
+    SELF := TLMSel(TSelection.CREATE(object,itsHeap,itsView,itsKind,itsAnchorLPt))
+  END;
+
+  PROCEDURE TLMSel.Highlight(highTransit: THighTransit);
+  VAR b: LRect; k, y: INTEGER;
+  BEGIN
+    { 4Boxer pattern. ToolKit chooses the active or dim highlight. }
+    IF lmSetup <> 0 THEN EXIT(Highlight);
+    IF TLMView(SELF.view).compact THEN EXIT(Highlight);
+    k := TLMView(SELF.view).track;
+    IF NOT LMSlot(k) THEN EXIT(Highlight);
+    k := k-TLMView(SELF.view).firstRow;
+    IF (highTransit <> hNone) AND (k >= 1) AND (k <= 6) THEN
+      BEGIN
+        y := 34 + (k-1)*17;
+        SetLRect(b,184,y,584,y+17);
+        thePad.SetPenToHighlight(highTransit);
+        PaintLRect(b)
+      END
+  END;
+
+  PROCEDURE TLMSel.KeyChar(ch: CHAR);
+  BEGIN
+    IF (ch >= '1') AND (ch <= '6') THEN
+      TLMView(SELF.view).Perform(ORD(ch) - ORD('0') + 10);
+    CASE ch OF
+      'C','c': TLMView(SELF.view).Perform(5);
+      'A','a': TLMView(SELF.view).Perform(3);
+      'P','p': TLMView(SELF.view).Perform(1);
+      'S','s': TLMView(SELF.view).Perform(2);
+      'L','l': TLMView(SELF.view).Perform(31);
+      'E','e': TLMView(SELF.view).Perform(30);
+      'M','m': TLMView(SELF.view).Perform(9);
+      'D','d': TLMView(SELF.view).Perform(8);
+      'I','i': IF lmDisk THEN TLMView(SELF.view).Perform(10)
+               ELSE TLMView(SELF.view).Perform(6);
+      '0': TLMView(SELF.view).Perform(20);
+      '-': IF lmVolume > 0 THEN TLMView(SELF.view).Perform(19+lmVolume);
+      '=': IF lmVolume < 5 THEN TLMView(SELF.view).Perform(21+lmVolume)
+    END
+  END;
+
+  PROCEDURE TLMSel.IdleBegin(centiSeconds: LONGINT);
+  BEGIN
+    TLMView(SELF.view).Tick(centiSeconds);
+    SUPERSELF.IdleBegin(centiSeconds)
+  END;
+
+  PROCEDURE TLMSel.IdleContinue(centiSeconds: LONGINT);
+  BEGIN
+    TLMView(SELF.view).Tick(centiSeconds);
+    SUPERSELF.IdleContinue(centiSeconds)
+  END;
+END;

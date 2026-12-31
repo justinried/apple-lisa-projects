@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Who owns slot 1? • LisaMusic driver lab</title>
+<style>
+*{box-sizing:border-box}
+body{background:#eff0e9;color:#172620;max-width:980px;padding:28px 20px 48px;margin:auto;font:17px/1.48 system-ui,sans-serif}
+header,nav,.metrics{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{font:700 13px monospace;text-transform:uppercase;letter-spacing:1.1px;border-bottom:2px solid;padding-bottom:15px}
+h1{font:700 clamp(34px,6vw,59px)/1.1 Georgia,serif;letter-spacing:-1.25px;margin:30px 0 14px}
+p{max-width:72ch;margin:10px 0 20px}button,select{font:inherit;color:inherit;cursor:pointer;background:white;border:1.5px solid;border-radius:6px;padding:8px 13px}button:hover,select:hover{background:#e0e8df}button:focus-visible,select:focus-visible{outline:3px solid #c6631a;outline-offset:3px}
+button[aria-pressed=true]{background:#1b493e;color:white}
+main{background:#fffef9;border:2px solid #172620;box-shadow:4px 4px #172620;margin:22px 0;padding:0 24px 19px}
+h2{font:700 15px monospace;background:repeating-linear-gradient(90deg,#172620 0 1px,transparent 1px 4px);text-align:center;margin:0 -24px 20px;border-bottom:1px solid}
+h2 span{display:inline-block;padding:6px 14px;background:#172620;color:white}
+nav{justify-content:flex-start;font-size:15px}label{font-weight:700}select{background:#fff;min-width:200px}
+ol{display:flex;list-style:none;flex-wrap:wrap;align-items:center;gap:8px;padding:0;margin:18px 0}
+li{display:flex;align-items:center;gap:8px}li:not(:last-child)::after{content:'→';color:#3d594e}
+li button{font:700 15px monospace;padding:10px}
+article{padding:14px 18px;border-left:4px solid #1b493e;background:#eef3ea;min-height:98px}article p{margin:6px 0}
+.metrics{justify-content:flex-start;gap:20px;font-size:15px;margin-top:20px;border-top:1px solid #bcbeb5;padding-top:16px}
+#status{font-weight:800;text-transform:uppercase;color:#1b493e;letter-spacing:.6px}#status.fail{color:#8b3616}
+small,footer{font-size:14px;color:#334f46}code{font-size:.95em}#why{margin-bottom:0}
+@media(max-width:580px){body{padding:15px 12px}main{padding:0 14px 16px}h2{margin:0 -14px 16px}ol{gap:5px}li button{font-size:13px;padding:9px 7px}.metrics{gap:12px}}
+</style>
+<header><span>LisaMusic &nbsp; / &nbsp; Driver lab</span><span>LOS 3 &nbsp; · &nbsp; P06A2</span></header>
+<h1>Who owns slot 1?</h1>
+<p>Follow one call to <code>Connect</code>. Pick a case, then select any call to see what the player learned. Try <strong>Slot claimed mid-check</strong> to see why it asks twice.</p>
+<nav aria-label="Common cases"><button data-key="empty">Free slot</button><button data-key="reuse">Reuse</button><button data-key="foreign">Other driver</button><button data-key="race">Slot claimed mid-check</button></nav>
+<main>
+<h2><span>LisaMusic · Connect</span></h2>
+<nav><label for="cases">All 17 cases</label><select id="cases"></select></nav>
+<ol id="calls" aria-label="OS calls and checks"></ol>
+<article aria-live="polite"><strong id="where"></strong><p id="detail"></p></article>
+<div class="metrics"><span id="status"></span><span id="last"></span><span id="makes"></span></div>
+<p id="why"></p>
+</main>
+<footer>Recorded from LisaMusic’s Pascal code with simulated OS replies. This page runs offline and never touches a device. The numbers in parentheses are return codes. The last step is a checkpoint, even on success. Reproduce these calls with <code>python3 lab/run.py</code>.</footer>
+<script>
+const trace = `empty | TRUE | 15 | 1 | BOOT FILE INFO(751) LOOKUP(971) CARDS INFO(751) MAKE(0) INFO(0) LOOKUP(0)
+reuse | TRUE | 12 | 0 | BOOT FILE INFO(0) INFO(0) LOOKUP(0)
+foreign | FALSE | 12 | 0 | BOOT FILE INFO(0) INFO(0)
+permanent | FALSE | 12 | 0 | BOOT FILE INFO(0) INFO(0)
+old name | FALSE | 12 | 0 | BOOT FILE INFO(0) INFO(0)
+mounted | FALSE | 12 | 0 | BOOT FILE INFO(0) INFO(0) LOOKUP(0)
+wrong boot | FALSE | 10 | 0 | BOOT
+bad file | FALSE | 11 | 0 | BOOT FILE
+other error | FALSE | 12 | 0 | BOOT FILE INFO(999)
+path taken | FALSE | 12 | 0 | BOOT FILE INFO(751) LOOKUP(0)
+path changed | FALSE | 12 | 0 | BOOT FILE INFO(751) LOOKUP(971)
+wrong card | FALSE | 13 | 0 | BOOT FILE INFO(751) LOOKUP(971) CARDS
+other layout | FALSE | 13 | 0 | BOOT FILE INFO(751) LOOKUP(971) CARDS
+scan error | FALSE | 13 | 0 | BOOT FILE INFO(751) LOOKUP(971) CARDS
+race | FALSE | 14 | 0 | BOOT FILE INFO(751) LOOKUP(971) CARDS INFO(0)
+make error | FALSE | 14 | 1 | BOOT FILE INFO(751) LOOKUP(971) CARDS INFO(751) MAKE(999)
+bad recheck | FALSE | 15 | 1 | BOOT FILE INFO(751) LOOKUP(971) CARDS INFO(751) MAKE(0) INFO(0)`;
+const cases=trace.split('\n').map(l=>l.split(' | '));
+const hints={
+ 'empty':['Free slot','Registration succeeded and both identity checks passed. The temporary device is ready.'],
+ 'reuse':['Reuse','The driver already belongs to LisaMusic. It can be reused without scanning the cards.'],
+ 'foreign':['Other driver','The ID differs. Leave the existing occupant alone.'],
+ 'permanent':['Permanent device','A permanent registration is outside the contract of this temporary driver.'],
+ 'old name':['Unexpected name','The loader name LMUS6A went in. The player expects the live name #1 back.'],
+ 'mounted':['Mounted device','Even a matching ID is insufficient when the file system reports a mounted device.'],
+ 'wrong boot':['Wrong boot volume','The test layout requires #11. Stop before touching the driver file.'],
+ 'bad file':['File check failed','The installed driver failed verification. Check the build and file integrity.'],
+ 'other error':['Unexpected status','An unknown failure cannot tell us whether a device is present.'],
+ 'path taken':['Path in use','The file system still resolves this path. Stop before scanning hardware.'],
+ 'path changed':['Path changed','The missing-device status came back with a different path. Reject it.'],
+ 'wrong card':['Different card','Slot 1 has a different ID. Never assume it is safe to write.'],
+ 'other layout':['Other slots differ','This beta checks all three slots, including the adapter in slot 2.'],
+ 'scan error':['Scan failed','A failed scan leaves the hardware identity unknown.'],
+ 'race':['Slot claimed mid-check','The second CDINFO reports a live device. Stop before CDMAKE.'],
+ 'make error':['Creation failed','The OS declined CDMAKE. No automatic retry follows.'],
+ 'bad recheck':['Post-check failed','CDMAKE returned success, but the identity differs. Stop using the device. A registration may remain.']
+};
+const by=id=>document.getElementById(id);
+function explain(token,i,arr,key){
+ const second=arr.slice(0,i).some(t=>t.startsWith('INFO'));
+ return ({
+ 'BOOT':'OSBOOTVOL checks the startup device. This beta expects #11.',
+ 'FILE':'GoodFile checks the installed driver against the player’s 42 expected block checksums.',
+ 'INFO(751)':second?'CDINFO still reports an unoccupied position. Registration may proceed.':'CDINFO reports the expected absence. Confirm it independently through LOOKUP.',
+ 'INFO(0)':!second?'A registration exists. IsOurs must inspect its identity.':key==='race'?'During the scan a device appeared. Registration would now risk a conflict.':'IsOurs checks ID, live name, sequential type and temporary status.',
+ 'INFO(999)':'The simulated response is unexpected. Only the specific absence status can open the next branch.',
+ 'LOOKUP(971)':'The path must remain -#1 and return 971. Either a changed name or another status stops the attempt.',
+ 'LOOKUP(0)':key==='path taken'?'The path resolved even though the position appeared free.':'Check the file-system identity, slot, channel, device, class and mount state.',
+ 'CARDS':'CARDS_EQUIPPED must succeed and return exactly [128, 2, 0] on this test system.',
+ 'MAKE(0)':'CDMAKE accepted a temporary seqdev named LMUS6A. Check the resulting registration again.',
+ 'MAKE(999)':'The simulated CDMAKE call returned an error.'
+ })[token]
+}
+function choose(key){
+ const [,ok,step,n,calls]=cases.find(row=>row[0]===key),arr=calls.split(' ');
+ by('cases').value=key;
+ document.querySelectorAll('[data-key]').forEach(b=>b.setAttribute('aria-pressed',String(key===b.dataset.key)));
+ const run=by('calls');run.replaceChildren();
+ arr.forEach((token,i)=>{
+  const li=document.createElement('li'),b=document.createElement('button');
+  b.textContent=token.replace(/^INFO/,'CDINFO').replace(/^MAKE/,'CDMAKE');
+  b.onclick=()=>{
+   run.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+   by('where').textContent='Call '+(i+1)+' of '+arr.length+'  /  '+b.textContent;
+   by('detail').textContent=explain(token,i,arr,key)
+  };
+  li.append(b);run.append(li);
+ });
+ by('status').textContent=ok==='TRUE'?'Accepted':'Refused';
+ by('status').className=ok==='TRUE'?'':'fail';
+ by('last').textContent='Last step '+step;
+ by('makes').textContent='CDMAKE calls '+n;
+ by('why').textContent=hints[key][1];
+ run.lastChild.firstChild.click();
+}
+for(const [key] of cases)by('cases').add(new Option(hints[key][0],key));
+by('cases').onchange=e=>choose(e.target.value);
+document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>choose(b.dataset.key));
+choose('empty');
+</script>
+</html>

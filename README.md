@@ -16,6 +16,7 @@ Justin clicked Play, brought LisaWrite to the front and kept typing. The entire 
 
 - [Hardware checklist and installation](lisamusic/README.md) · [Getting Started (PDF)](lisamusic/LisaMusic_Getting_Started_P06A2.pdf)
 - [How playback works, hardware tests and LisaList2 package checksums](lisamusic/SOURCES.md)
+- [Write a native configurable driver for Lisa Office System](lisamusic/developer/DRIVER.md) · [Source and hands-on lab](lisamusic/developer/)
 
 ## Lisa Unbound · Macintosh XL
 

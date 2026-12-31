@@ -2,6 +2,10 @@
 
 **Public beta · LisaMusic Beta 2 · P06A2** &nbsp; / &nbsp; [Getting Started (PDF)](LisaMusic_Getting_Started_P06A2.pdf) · [Driver, test results and checksums](SOURCES.md)
 
+**Developer Source Release** · [Write a native configurable driver](developer/DRIVER.md) · [Printable guide (PDF)](developer/LisaMusic_Driver_Guide.pdf) · [Source and lab](developer/README.md)
+
+Try the driver lab without a Lisa. [Download the offline walkthrough](developer/lab/registration.html?raw=1) and open it in your browser, or [download the developer source ZIP](downloads/LisaMusic-Developer-P06A2.zip?raw=1) to run the Pascal exercises. [Checksums and Git patch](downloads/)
+
 On a 5 MHz Lisa 2/5, Justin Ried started a song, switched to LisaWrite and kept typing. The music played all the way through. LisaMusic is a native Lisa Office System 3 tool with a new configurable driver for the **LisaDAC** sound card.
 
 ![LisaMusic playing Night Flight. The source and volume boxes are dimmed, and Stop and Compact are available.](images/player.png)
@@ -25,7 +29,7 @@ If your layout differs, please share it on [LisaList2](https://lisalist2.com/) b
 
 ## Get the beta from LisaList2
 
-Look for **LisaMusic_P06A2.zip** in the LisaMusic announcement on [LisaList2](https://lisalist2.com/). This GitHub directory holds the guide and technical notes. The forum package contains the installer disk, offline Disk Maker, printable guide and checksums. No Workshop build is required.
+Look for **LisaMusic_P06A2.zip** in the LisaMusic announcement on [LisaList2](https://lisalist2.com/). This directory contains the guide, technical notes and developer source. The forum package contains the installer disk, offline Disk Maker, printable guide and checksums. No Workshop build is required.
 
 1. On a modern computer, extract the ZIP. Keep an untouched copy. With the Floppy Emu powered off, put a writable copy of **LM06A2.IMG** on its card. Keep the short filename and the Disk Copy 4.2 tags.
 2. Boot the Lisa from your test hard disk and mount the image. Open **LisaMusic Beta**, select **LisaMusic Beta 2** and choose **File/Print → Duplicate**. Place the blinking copy on the startup disk. Cancel any overwrite, repair or initialization prompt.

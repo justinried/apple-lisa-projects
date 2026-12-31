@@ -1,0 +1,36 @@
+UNIT HelloApp;
+{ User-side companion. No main program, no registration and no default path.
+  Call only after checking the identity of your own device. }
+INTERFACE
+USES
+  {$U -#BOOT-Syscall} SysCall;
+FUNCTION Ping(device: pathname; VAR err: INTEGER): BOOLEAN;
+
+IMPLEMENTATION
+FUNCTION Ping;
+VAR
+  m: dctype;
+  path: pathname;
+  i: INTEGER;
+BEGIN
+  Ping := FALSE;
+  err := -1;
+  IF SIZEOF(dctype) <> 44 THEN EXIT(Ping);
+  path := device;
+  m.dcversion := 3;
+  m.dccode := $4C42;
+  m.dcdata[0] := $4C414231;  { LAB1 }
+  m.dcdata[1] := $50494E47;  { PING }
+  FOR i := 2 TO 8 DO m.dcdata[i] := 0;
+  m.dcdata[9] := $454E4421;  { END! }
+  DEVICE_CONTROL(err,path,m);
+  IF (err <> 0) OR (path <> device) THEN EXIT(Ping);
+  IF (m.dcversion <> 3) OR (m.dccode <> $4C42) THEN EXIT(Ping);
+  IF m.dcdata[0] <> $4C414231 THEN EXIT(Ping);
+  IF m.dcdata[1] <> $50494E47 THEN EXIT(Ping);
+  IF m.dcdata[2] <> $504F4E47 THEN EXIT(Ping);  { PONG }
+  FOR i := 3 TO 8 DO
+    IF m.dcdata[i] <> 0 THEN EXIT(Ping);
+  Ping := m.dcdata[9] = $454E4421
+END;
+END.

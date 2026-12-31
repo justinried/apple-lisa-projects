@@ -1,0 +1,73 @@
+{ LisaMusic P05I. Lisa ToolKit 3.0. 1Boxer lineage.
+  Based on Apple Computer's 1983 example and LisaMusic's tested
+  no-document wrapper. No QuickPort code or data. }
+UNIT UMusic;
+INTERFACE
+USES
+  {$U ULMSND} ULMSnd,
+  {$U UObject} UObject,
+  {$U QuickDraw} QuickDraw,
+  {$U UDraw} UDraw,
+  {$U UABC} UABC;
+CONST
+  playerKind = 1;
+TYPE
+  TLMProc = SUBCLASS OF TProcess
+    FUNCTION TLMProc.CREATE: TLMProc;
+    FUNCTION TLMProc.NewDocManager(volumePrefix: TFilePath;
+                     openAsTool: BOOLEAN): TDocManager; OVERRIDE;
+    PROCEDURE TLMProc.Complete(allIsWell: BOOLEAN); OVERRIDE;
+  END;
+
+  TLMDoc = SUBCLASS OF TDocManager
+    FUNCTION TLMDoc.CREATE(object: TObject; itsHeap: THeap;
+                           itsPathPrefix: TFilePath): TLMDoc;
+    FUNCTION TLMDoc.NewWindow(heap: THeap; wmgrID: TWindowID): TWindow; OVERRIDE;
+    PROCEDURE TLMDoc.Free; OVERRIDE;
+  END;
+
+  TLMWin = SUBCLASS OF TWindow
+    FUNCTION TLMWin.CREATE(object: TObject; itsHeap: THeap;
+                           itsWmgrID: TWindowID): TLMWin;
+    PROCEDURE TLMWin.BlankStationery; OVERRIDE;
+    PROCEDURE TLMWin.StashPicture(highTransit: THighTransit); OVERRIDE;
+  END;
+
+  TLMView = SUBCLASS OF TView
+    returnTo, firstRow, action, barStep, barFill, bgTicks: INTEGER;
+    whichSet, whichLib: INTEGER;
+    startCS: LONGINT;
+    seconds, pressed, hot, track, inSet: INTEGER;
+    fullX, fullY, miniX, miniY, bgStarts: INTEGER;
+    checking, setDone, compact: BOOLEAN;
+    FUNCTION TLMView.CREATE(object: TObject; itsHeap: THeap;
+                          itsPanel: TPanel; itsExtent: LRect): TLMView;
+    FUNCTION TLMView.NoSelection: TSelection; OVERRIDE;
+    FUNCTION TLMView.SecondsFor(song: INTEGER): INTEGER;
+    PROCEDURE TLMView.Draw; OVERRIDE;
+    PROCEDURE TLMView.Refresh(part: INTEGER);
+    FUNCTION TLMView.ButtonAt(lp: LPoint): INTEGER;
+    PROCEDURE TLMView.MousePress(mouseLPt: LPoint); OVERRIDE;
+    PROCEDURE TLMView.MouseMove(mouseLPt: LPoint); OVERRIDE;
+    PROCEDURE TLMView.MouseRelease; OVERRIDE;
+    PROCEDURE TLMView.Toggle;
+    PROCEDURE TLMView.AdvanceBar(n: INTEGER);
+    PROCEDURE TLMView.Perform(key: INTEGER);
+    PROCEDURE TLMView.Tick(whenCS: LONGINT);
+  END;
+
+  TLMSel = SUBCLASS OF TSelection
+    FUNCTION TLMSel.CREATE(object: TObject; itsHeap: THeap; itsView: TView;
+                         itsKind: INTEGER; itsAnchorLPt: LPoint): TLMSel;
+    PROCEDURE TLMSel.Highlight(highTransit: THighTransit); OVERRIDE;
+    PROCEDURE TLMSel.KeyChar(ch: CHAR); OVERRIDE;
+    PROCEDURE TLMSel.IdleBegin(centiSeconds: LONGINT); OVERRIDE;
+    PROCEDURE TLMSel.IdleContinue(centiSeconds: LONGINT); OVERRIDE;
+  END;
+
+PROCEDURE LMPump;
+
+IMPLEMENTATION
+  {$I UMUSIC2.TEXT}
+  {$I UMUSIC3.TEXT}
+END.

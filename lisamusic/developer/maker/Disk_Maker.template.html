@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src blob:; img-src data:; base-uri 'none'; form-action 'none'">
+<title>LisaMusic · Disk Maker · Beta 1</title>
+<style>
+:root{--bg:#f5f1e8;--ink:#1b2c30;--teal:#00635b;--sand:#ebe8de;--muted:#435760;--paper:#fffdf6;--line:#b6bfb9;--mono:'SFMono-Regular',Consolas,'Liberation Mono',monospace}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bg);font:16px/1.5 system-ui,-apple-system,sans-serif}main{margin:auto;padding:22px 26px 42px;max-width:990px}
+header,.row,footer,.actions,.brand{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:2px solid;padding-bottom:15px}.brand{font-weight:760;letter-spacing:-.5px;font-size:21px}.tag,.eyebrow,footer,.fig,.stamp{font:600 12px/1.5 var(--mono);letter-spacing:.06em;text-transform:uppercase}
+.stamp{color:var(--teal)}h1{font:normal clamp(36px,5vw,53px)/1.1 Georgia,serif;letter-spacing:-1.8px;margin:24px 0 8px}
+p{margin:.4em 0 1em}h2{font-size:20px;letter-spacing:-.25px;margin:0 0 7px}h3{font-size:16px;margin:0 0 6px}small,.small,footer{color:var(--muted);font-size:14px}a{color:var(--teal)}
+.sheet{border:1.5px solid var(--ink);box-shadow:4px 4px 0 #c2c7b9;background:var(--paper);margin-top:20px}
+.title{display:flex;align-items:center;gap:10px;margin:6px 9px;font:bold 14px var(--mono)}
+.title:before,.title:after{content:'';background:repeating-linear-gradient(to bottom,var(--ink),var(--ink) 1px,transparent 1px,transparent 3px);flex:1;height:12px}
+#drop{border-top:1px solid var(--ink);padding:23px;background:#e0efe8;display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+#drop.on{outline:3px dashed var(--teal);outline-offset:-6px}#drop p{margin:0;font-size:14px}#drop h2{margin-bottom:2px}
+button,.button{display:inline-block;font:650 15px/1.25 system-ui;padding:11px 17px;border:1.5px solid var(--ink);color:var(--ink);background:var(--paper);border-radius:6px;cursor:pointer;text-decoration:none}
+.primary{background:var(--ink);color:#fff}button:hover,.button:hover{background:var(--teal);color:white}a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #b35108;outline-offset:3px}
+[hidden]{display:none!important}.notice{border-top:1px solid var(--ink);padding:14px 22px;background:#fbeed1;font-size:15px}
+#status:empty{display:none}#status{margin:0;padding:10px 22px;font-weight:600;overflow-wrap:anywhere}
+.track{padding:20px 23px 10px;border-top:1px solid var(--line)}.tag{color:var(--teal)}#song{max-width:100%;overflow-wrap:anywhere;font-size:23px;line-height:1.2;margin:6px 0}
+
+input[type=text]{font:16px var(--mono);padding:9px;background:#fffefb;width:100%;border:1px solid var(--line)}
+details{border-top:1px solid var(--line);padding:14px 0;margin:18px 0}summary{cursor:pointer;font-weight:680}li{margin:10px 0}
+h1{margin-top:23px}.picker{display:flex;gap:17px;align-items:center;flex:1}#drop{padding:20px 22px}
+#cards,#exports{border-top:1px solid var(--ink)}#status.bad,.alert{color:#973c13}.alert{font-weight:600}
+.entry,.export{background:var(--paper);padding:17px 22px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1.35fr) minmax(240px,1fr);align-items:center;gap:24px}
+.entry:last-child,.export:last-child{border-bottom:none}.entry p,.export p,.body p{margin:5px 0}.entry>div,.export>div,.picker>div,.body{min-width:0;overflow-wrap:anywhere}.entry label{display:block;margin:2px 0 6px}
+.entry audio{width:100%;display:block;height:35px;margin:10px 0 6px}.entry a,.smallbtn{font-size:14px;font-weight:630}
+.smallbtn{padding:2px 0;background:none;border:0;border-radius:0;color:var(--teal);text-decoration:underline}.smallbtn:hover{background:transparent;color:var(--ink)}
+#exports .row{padding:13px 22px;background:var(--ink);color:var(--paper)}#exports .row .tag,.entry .tag{color:inherit}
+#exports .row button{color:white}.export{grid-template-columns:1fr auto;background:#f2f9f5}
+.export a{white-space:nowrap}.export h3{font:700 18px var(--mono)}.export .small{font-size:13px}
+.meter{margin:7px 0 3px;display:flex;width:100%;height:8px;background:#d2dfd8}.meter i{background:var(--teal)}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;padding:23px}.steps p{font-size:15px;margin:5px 0}
+.steps strong{display:block;font-size:17px}.steps .tag{display:block;color:var(--teal);margin-bottom:6px}
+footer{margin-top:24px;border-top:2px solid var(--ink);padding-top:14px;font-size:12px}.detail{font:14px/1.5 var(--mono)}.stack{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+#drop svg{flex:none}.guide{margin:25px 0 0}.guide h2{font:26px Georgia,serif}button:disabled{opacity:.5;cursor:progress}
+@media(max-width:690px){main{padding:17px 14px}header{gap:3px}.stamp{font-size:11px}.entry,.export,.steps{grid-template-columns:1fr;gap:11px;padding:15px}
+#drop,.notice{padding:16px}.button,#choose{width:100%;text-align:center}#drop svg{width:35px}.picker{gap:10px}.steps .tag{margin-bottom:2px}.entry audio{margin-top:0}}
+.format{display:flex;align-items:center;gap:7px 14px;flex-wrap:wrap;padding:13px 22px;border-top:1px solid var(--line);font-weight:650;font-size:15px}
+.format select{font:15px system-ui;padding:6px 9px;border:1px solid var(--muted);border-radius:4px;max-width:100%;color:var(--ink);background:white}
+.format .small{font-weight:400}.format select:focus-visible{outline:3px solid #b35108;outline-offset:3px}
+@media(max-width:640px){.format{padding:12px 16px}.export a{white-space:normal;overflow-wrap:anywhere;text-align:center}}
+</style>
+<main>
+<header><div class="brand"><svg width="29" height="27" viewBox="0 0 29 27" aria-hidden="true" shape-rendering="crispEdges"><path fill="#00635b" d="M7 6h3V5h4V4h4V3h4V2h3v16h-2v2h-6v-1h-2v-4h2v-1h5V8l-4 1-4 1-4 1v11H8v2H2v-1H0v-4h2v-1h5z"/></svg>LisaMusic</div><span class="stamp">Disk Maker &nbsp; / &nbsp; Beta 1 · P06A</span></header>
+<h1>Make a Lisa music disk</h1>
+<p>Build tagged 400K Disk Copy 4.2 images from the Floppy Emu LOS 3.1 blank. Your audio stays on this computer.</p>
+<section class="sheet">
+<div class="title">Lisa 2/5 &nbsp;·&nbsp; Sony 400K</div>
+<div id="drop"><div class="picker">
+<svg width="46" height="48" viewBox="0 0 46 48" aria-hidden="true" fill="none" stroke="#173b39" stroke-width="2" stroke-linejoin="round">
+<path d="M2 2H38L44 8V46H2Z" fill="#fffefb"/><path d="M11 2V19H35V2" fill="#80b8aa"/><path d="M25 3H30V15H25Z" fill="#fffefb"/><path d="M8 46V25H38V46M13 31H33M13 37H27"/></svg>
+<div><h2>Drop tracks here</h2><p>WAV, FLAC, .lmt or a full set of Disk Maker images</p></div></div>
+<button id="choose" class="primary">Choose files…</button><input id="file" type="file" multiple hidden accept=".wav,.flac,.lmt,.dc42,.img,.image,audio/*"></div>
+<div class="format"><label for="suffix">Disk filename</label><select id="suffix">
+<option value=".IMG">MUSIC01.IMG · Floppy Emu</option>
+<option value=".image">MUSIC01.image · Long name</option>
+<option value=".dc42">MUSIC01.dc42 · Original suffix</option>
+</select><span class="small">Same tagged format for all three names</span></div>
+<p id="status" role="status" aria-live="polite"></p>
+<div id="cards" hidden></div>
+<div id="exports" hidden></div>
+<div class="steps" id="help">
+<div><span class="tag">01 &nbsp; Prepare</span><strong>Pick a recording</strong><p>Try a 15–30 second PCM WAV. Listen to the mono preview and check the track title.</p></div>
+<div><span class="tag">02 &nbsp; Export</span><strong>Save each disk</strong><p>Disk Maker groups tracks automatically. It reads every file back before offering a download.</p></div>
+<div><span class="tag">03 &nbsp; Check</span><strong>Copy one at a time</strong><p>Save on your Mac first. Copy each file separately to the top level of the FAT32 card, then eject the card safely.</p></div>
+</div>
+<div class="notice"><strong>On the Lisa</strong> · Mount a copy of the first music disk. In the full player choose <b>Import…</b>, select a title and click <b>Import</b>. Leave the disk in place until LisaMusic verifies the track or requests Part 2.</div>
+</section>
+<section class="guide">
+<h2>Using your disk</h2>
+<details><summary>Moving from the first Disk Maker?</summary><p>Choose both original .dc42 files for one split song together. Disk Maker checks the parts and exports them in the supplied LOS 3.1 layout. The encoded audio stays unchanged. You can also add an existing .lmt file.</p>
+<p>The Floppy Emu reads the SD card before the Lisa sees a disk. “File not contiguous” refers to the file’s location on that card. A download can verify the image contents only. Choose the short .IMG names first and copy files individually. Power off the Emu before moving its card.</p></details>
+<details open><summary>How do I check the transfer?</summary><p>Save your images in a new folder. The default names start at MUSIC01.IMG. All three suffixes retain the Disk Copy 4.2 header and sector tags. Use Lisa mode. Compare the title and sum in the Music Disk view. If the disk list is empty after mounting, click Disk. Cancel any request to repair, initialize or erase. Let the Lisa eject each disk before changing images.</p>
+<p>To verify an untouched download, use <strong>Clear set</strong> and drop your images back here. For one split song, select all of its images together. The reader checks new and earlier Disk Maker layouts. A Lisa may change a working copy after mounting it.</p></details>
+<details><summary>What fits on a disk?</summary><p>Each 419,284-byte image includes a header, 800 data sectors and 800 Lisa tags. The new layout preserves all three Desktop files and leaves at least 21 sectors free. One track can use up to 372,736 bytes. Each additional track on the same disk needs its own 512-byte file leader and rounds up to a whole sector.</p>
+<p>Disk Maker splits larger files across dedicated disks with numbered .LMP parts. LisaMusic accepts up to two parts per track. Wait for “Part 1 verified” before ejecting the first disk. Insert the matching second disk and click Part 2. After “Verified in My Library”, eject the disk and click Play.</p></details>
+<details><summary>What about sound and memory?</summary><p>Use 44.1 kHz, 16-bit mono or stereo PCM WAV, or a FLAC your browser can decode. Disk Maker converts recordings to 7,580 Hz, unsigned 8-bit mono. Exact 7,580 Hz unsigned mono WAV data passes through unchanged. Listen at a comfortable level. Keep your original master.</p>
+<p>Each track can use up to 4,095 pages, 524,288 packed refill bytes and 533,054 bytes in all. The length that fits depends on the recording. Start with a short excerpt. For background playback on a 2 MB Lisa, open your LisaWrite document first. Opening it during a large track can take until the song ends.</p></details>
+</section>
+<footer><span>LisaMusic &nbsp; / &nbsp; LMT0</span><span>LOS 3.1 blank &nbsp; · &nbsp; DC42 + tags</span></footer>
+</main><script>
+
+'use strict';
+const RATE=7580,CAP=524288,DISK=409600,MAXP=65535,HEAD=64;
+function need(ok,msg='This track failed its integrity check.'){if(!ok)throw Error(msg)}
+function pcmWav(pcm){
+ const b=new Uint8Array(44+pcm.length+(pcm.length&1)),v=new DataView(b.buffer);
+ const tag=(s,p)=>b.set(new TextEncoder().encode(s),p),w=(p,n)=>v.setUint16(p,n,true),l=(p,n)=>v.setUint32(p,n,true);
+ tag('RIFF',0);l(4,b.length-8);tag('WAVEfmt ',8);l(16,16);w(20,1);w(22,1);l(24,RATE);l(28,RATE);w(32,1);w(34,8);tag('data',36);l(40,pcm.length);b.set(pcm,44);return b;
+}
+function tag(b,p){return String.fromCharCode(...b.subarray(p,p+4))}
+function raw7580(b){
+ if(tag(b,0)!=='RIFF'||tag(b,8)!=='WAVE')return null;
+ const v=new DataView(b.buffer,b.byteOffset,b.length);
+ let valid=false;for(let i=12;i+8<=b.length;){
+  const n=v.getUint32(i+4,true),s=tag(b,i);i+=8;
+  if(i+n>b.length)return null;
+  if(s==='fmt '&&n>=16)valid=v.getUint16(i,true)===1&&v.getUint16(i+2,true)===1&&v.getUint32(i+4,true)===RATE&&v.getUint16(i+14,true)===8;
+  if(s==='data'&&valid)return b.slice(i,i+n);
+  i+=n+(n&1);
+ }
+ return null;
+}
+function i0(x){let a=1,t=1;for(let k=1;k<=22;k++){t*=x*x/(4*k*k);a+=t}return a}
+function rint(y){const f=Math.floor(y),d=y-f;return d===.5?f+(f&1):Math.round(y)}
+function resample(left,right){
+ // 44,100 -> 7,580. Reproduce the P04L polyphase FIR for 16-bit input.
+ const up=379,down=2205,h=10*down,w=new Float64Array(2*h+1);
+ const count=Math.ceil(left.length*up/down);
+ need(count>0&&count<=MAXP*256,'Choose a shorter excerpt. This recording is too long to convert.');
+ let a=0;
+ for(let i=-h;i<=h;i++){
+  const x=i*Math.PI/down;
+  a+=w[h+i]=(i===0?1:Math.sin(x)/x)*i0(8*Math.sqrt(Math.max(0,1-(i/h)**2)));
+ }
+ for(let i=0;i<w.length;i++)w[i]=w[i]*up/a;
+ let m=new Float64Array(left.length);
+ // Chromium maps positive s16 to x/32767, others use x/32768.
+ // Recognize the exact sample grid instead of changing other decoders.
+ let tested=0,err=0;
+ for(let i=0;i<left.length&&tested<4096;i++){
+  let x=left[i]>0?left[i]:right[i];
+  if(x>0){let y=x*32767;err=Math.max(err,Math.abs(y-Math.round(y)));tested++}
+ }
+ const den=tested>=4&&err<=.002?32767:32768;
+ const s16=x=>Math.min(32767,Math.max(-32768,rint(x*(x>0?den:32768))));
+ for(let i=0;i<m.length;i++)m[i]=(s16(left[i])+s16(right[i]))/65536;
+ let out=new Uint8Array(count),clipped=0;
+ for(let k=0;k<count;k++){
+  let s=0,center=k*down,j=Math.max(0,Math.ceil((center-h)/up)),last=Math.min(m.length-1,Math.floor((center+h)/up));
+  for(let off=h+center-j*up;j<=last;j++,off-=up)s+=m[j]*w[off];
+  const q=rint(128+88*.98*s);if(q<0||q>255)clipped++;
+  out[k]=Math.max(0,Math.min(255,q));
+ }
+ return {raw:out,clipped};
+}
+function crc32(b){
+ let n=-1;
+ for(let j=0;j<b.length;j++){n^=(j>=60&&j<=63)?0:b[j];for(let i=0;i<8;i++)n=(n>>>1)^((n&1)?0xedb88320:0)}
+ return (~n)>>>0;
+}
+function clean(s){return s.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^ -~]/g,' ').replace(/\s+/g,' ').trim().slice(0,31).trim()||'My Track'}
+function encode(raw,title){
+ const n=Math.max(2,Math.ceil(raw.length/256));
+ need(n<=MAXP&&raw.length>0,'Choose a shorter, nonempty recording.');
+ const pcm=new Uint8Array(n*256);pcm.fill(128);pcm.set(raw);
+ const buf=new Uint8Array(HEAD+512+2*n+(n-2)*417),v=new DataView(buf.buffer);
+ buf.set([76,77,84,48]);v.setUint16(4,RATE);v.setUint16(6,n);v.setUint32(8,raw.length);
+ const name=clean(title);buf[18]=name.length;buf.set(new TextEncoder().encode(name),19);
+ buf.set(pcm.subarray(0,512),64);
+ let sum=0x1d0f,p=576+2*n,invalid=false;
+ for(let i=0;i<n;i++){
+  let base=p,c=0,last=128;
+  if(i>=2)p+=161;
+  for(let j=0;j<256;j++){
+   const sample=pcm[i*256+j];
+   sum=(((sum<<1)|(sum>>>15))+sample)&65535;
+   if(i<2)continue;
+   let d=sample-last;last=sample;
+   if(Math.abs(d)>15){d=-16;buf[p++]=sample;c++}
+   const x=base+1+5*(j>>3);
+   if(d<0)buf[x]|=128>>(j&7);
+   buf[x+1+((j&7)>>1)]|=(d&15)<<(j&1?0:4);
+  }
+  if(c>255)invalid=true;
+  if(i>=2)buf[base]=c;
+  v.setUint16(576+2*i,sum);
+ }
+ v.setUint32(12,p-(576+2*n));v.setUint16(16,sum);
+ const bytes=buf.slice(0,p);
+ v.setUint32(60,crc32(bytes));bytes.set(buf.subarray(60,64),60);
+ return {file:invalid?null:bytes,pcm,n,sum,packed:p-(576+2*n),name,real:raw.length};
+}
+function parse(b){
+ need(b.length>=580&&tag(b,0)==='LMT0','Choose a valid LisaMusic track.');
+ const v=new DataView(b.buffer,b.byteOffset,b.length),n=v.getUint16(6),real=v.getUint32(8),len=v.getUint32(12),nameLength=b[18];
+ need(v.getUint16(4)===RATE&&real>=1&&n===Math.max(2,Math.ceil(real/256))&&nameLength>0&&nameLength<=31);
+ need(len+576+2*n===b.length&&len<=(n-2)*416&&len>=(n-2)*161);
+ need(v.getUint32(60)===crc32(b),'The track checksum is incorrect. Try a fresh copy.');
+ need(b.subarray(19,19+nameLength).every(c=>c>=32&&c<=126)&&b.subarray(19+nameLength,60).every(c=>c===0));
+ const title=new TextDecoder().decode(b.subarray(19,19+nameLength)),out=new Uint8Array(n*256);out.set(b.subarray(64,576));
+ let p=576+2*n,s=0x1d0f;
+ for(let i=0;i<n;i++){
+  let last=128,base=p,stop=0;
+  if(i>=2){need(p+161<=b.length);p+=161;stop=p+b[base];need(stop<=b.length)}
+  for(let j=0;j<256;j++){
+   if(i>=2){
+    const x=base+1+5*(j>>3);
+    let d=(b[x+1+((j&7)>>1)]>>(j&1?0:4))&15;
+    if(b[x]&(128>>(j&7)))d-=16;
+    if(d===-16){need(p<stop);last=b[p++]}else last+=d;
+    need(last>=0&&last<=255);out[i*256+j]=last;
+   }
+   s=(((s<<1)|(s>>>15))+out[i*256+j])&65535;
+  }
+  need((i<2||p===stop)&&s===v.getUint16(576+2*i));
+ }
+ need(p===b.length&&s===v.getUint16(16)&&out.subarray(real).every(x=>x===128));
+ return {raw:out.slice(0,real),title};
+}
+
+
+
+// Lisa OS FS v17 Sony, with Disk Copy 4.2 data and tag checksums.
+// The included reference blank supplies the LOS 3.1 bootstrap, desktop and catalog.
+const TOTAL=419284,BASE=84,TAGS=409684,MF=28,MAXFILES=12;
+const word=(a,i)=>a[i]*256+a[i+1],long=(a,i)=>word(a,i)*65536+word(a,i+2);
+const put=(a,i,x)=>{a[i]=x>>>8;a[i+1]=x},big=(a,i,x)=>{put(a,i,x>>>16);put(a,i+2,x)};
+const str=(a,i,s)=>a.set(new TextEncoder().encode(s),i),pstr=(a,i,s)=>{a[i]=s.length;str(a,i+1,s)};
+const pad=i=>String(i).padStart(2,'0'),hex=n=>n.toString(16).toUpperCase().padStart(8,'0');
+const identical=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+function dcSum(a,start,end){
+ let s=0;
+ for(let i=start;i<end;i+=2){s=(s+word(a,i))>>>0;s=(s>>>1)|(s<<31)}
+ return s>>>0;
+}
+// Tagged Disk Copy 4.2. All output volumes start from the user's own
+// Blank LOS 3.1 400K.image. The layout is specific to that template.
+// Its 22 allocated Lisa pages include all three Desktop files.
+// Reserve 21 pages to retain the exact LisaMusic two-part boundary.
+// LOS's original MDDF counts the backup as free, but its bitmap marks
+// page 270 allocated. Count it exactly once and never use it for music.
+const SONY_FREE=750, SPARE=21, USABLE=SONY_FREE-SPARE;
+const MAXBYTES=(USABLE-1)*512,PIECE=MAXBYTES-32;
+const pageOf=(b,n,k=1)=>b.subarray(BASE+512*(MF+n),BASE+512*(MF+n+k));
+const sectorTag=(b,n)=>b.subarray(TAGS+12*(MF+n),TAGS+12*(MF+n+1));
+const getBase=()=>{
+ const img=new Uint8Array(TOTAL);
+ // Sparse chunks of the provided disk. Rehydrate without network access.
+ for(const [offset,encoded] of __LOS_TEMPLATE__){
+  const u=atob(encoded);
+  for(let i=0;i<u.length;i++)img[offset+i]=u.charCodeAt(i);
+ }
+ need(long(img,72)===0xe202de98&&long(img,76)===0x4d032695&&
+      dcSum(img,BASE,TAGS)===long(img,72)&&dcSum(img,TAGS+12,TOTAL)===long(img,76),
+      'The embedded blank image is damaged.');
+ const md=pageOf(img,0);
+ need(word(md,0)===17&&long(md,108)===28&&long(md,302)===7&&word(md,176)===7&&long(md,186)===751);
+ return img;
+};
+const blank=getBase();
+function lisaDisk(files,num){
+ need(Number.isInteger(num)&&num>=1&&num<=99&&files.length>=1&&files.length<=MAXFILES);
+ const volume='MUSIC'+pad(num), b=blank.slice(), page=(n,k=1)=>pageOf(b,n,k);
+ const md=page(0),bits=page(1),sl=page(2),root=page(7,4);
+ const used=p=>bits[p>>3]&(1<<(p&7));
+ let next=14,left=SONY_FREE;
+ function allocate(){
+  while(next<772&&used(next))next++;
+  need(next<772&&left>SPARE,'Insufficient free Lisa pages.');
+  const p=next++;
+  bits[p>>3]|=1<<(p&7);left--;
+  page(p).fill(0);sectorTag(b,p).fill(0);
+  return p;
+ }
+ function label(p,id,rel,len,prev=-1,following=-1){
+  const t=sectorTag(b,p);
+  put(t,4,id);put(t,6,rel);
+  put(t,8,((len&992)<<6)|(following&2047));
+  put(t,10,((len&31)<<11)|(prev&2047));
+ }
+ // Distinct volume identities on the Lisa. Keep the internal DC42 descriptor,
+ // boot area, Desktop files and their own tags exactly as supplied.
+ const t=long(md,88);
+ let uid=(0x4c4d0000+num)>>>0;
+ for(const f of files)uid=Math.imul(uid^crc32full(f.data),16777619)>>>0;
+ big(md,6,uid);md.fill(0,12,45);pstr(md,12,volume);
+ // Parent ID 0. Sort the music entries before the three "{!" entries
+ // in the existing 2 KiB catalog leaf. Retain the root thread.
+ const desktop=root.slice(78,270),total=4+files.length;
+ root.fill(0,78,2036);root.set(desktop,78+files.length*64);
+ put(root,2036,total);put(root,2034,0);
+ for(let i=1;i<=total;i++)put(root,2034-2*i,78+(i-1)*64);
+ for(const [i,f] of files.entries()){
+  const name=f.name,size=f.data.length,id=i+8,idx=id*14;
+  need(size>0&&size<=MAXBYTES&&(!i||files[i-1].name<name)&&/^(TRACK\d\d\.LMT|PART\d\d\.LMP)$/.test(name));
+  const leader=allocate(),entry=page(leader),sectors=Math.ceil(size/512);
+  const chain=[],ext=[];
+  for(let j=0;j<sectors;j++){
+   const p=allocate();
+   if(!j||p!==chain[j-1]+1)ext.push([p,0]);
+   ext[ext.length-1][1]++;chain.push(p);
+  }
+  need(ext.length<=3);
+  label(leader,-id,0,0);
+  big(sl,idx,leader);big(sl,idx+4,chain[0]);big(sl,idx+8,size);put(sl,idx+12,0);
+  pstr(entry,0,name);big(entry,34,t);big(entry,38,(uid+id)>>>0);
+  put(entry,42,21);entry[44]=14;
+  for(const p of [46,50,54])big(entry,p,t);
+  put(entry,110,1);big(entry,128,sectors);put(entry,132,9);put(entry,134,ext.length);
+  for(const [k,[first,count]] of ext.entries()){big(entry,136+6*k,first);put(entry,140+6*k,count)}
+  const a=78+i*64;root[a]=36;str(root,a+3,name);root[a+36]=3;
+  put(root,a+38,id);big(root,a+40,t);big(root,a+44,t);big(root,a+48,size);
+  big(root,a+52,sectors*512);put(root,a+56,1);
+  for(const [j,p] of chain.entries()){
+   const part=f.data.subarray(j*512,(j+1)*512);page(p).set(part);
+   label(p,id,j,part.length,chain[j-1]??-1,chain[j+1]??-1);
+  }
+ }
+ while(next<772&&used(next))next++;
+ need(next<772&&left>=SPARE);
+ put(md,158,8+files.length);put(md,176,7+files.length);
+ big(md,178,next);big(md,186,left);page(270).set(md);
+ big(b,72,dcSum(b,BASE,TAGS));big(b,76,dcSum(b,TAGS+12,TOTAL));
+ return {bytes:b,files,volume,free:left,filename:volume+'.IMG'};
+}
+function crc32full(a){
+ let v=0xffffffff;
+ for(const x of a){v^=x;for(let p=0;p<8;p++)v=(v>>>1)^((v&1)?0xedb88320:0)}
+ return (~v)>>>0;
+}
+// Read both generations. Use the volume metadata, never the filename suffix.
+function diskFiles(b){
+ const check=x=>need(x,'Choose a fresh LisaMusic export. Keep unmodified copies before mounting disks on the Lisa.');
+ check(b.length===TOTAL&&long(b,64)===409600&&long(b,68)===9600&&long(b,80)===0x00020100);
+ need(long(b,72)===dcSum(b,84,TAGS)&&long(b,76)===dcSum(b,TAGS+12,TOTAL),'Disk Copy checksum failed. Try a fresh export.');
+ if(identical(b,blank))throw Error('This is the reference blank. Add a recording or music image instead.');
+ const page=(n,k=1)=>pageOf(b,n,k),md=page(0),bitmap=page(1),sl=page(2);
+ const root=long(md,302),native=root===7,node=page(root,4);
+ check(word(md,0)===17&&long(md,108)===28&&long(md,120)===800&&long(md,148)===2&&(native||root===6)&&
+       word(md,306)===1&&identical(md,page(270))&&word(md,154)===(native?5:4));
+ const count=word(node,2036)-(native?4:1),first=native?8:5;
+ check(node[36]===8&&count>0&&count<=MAXFILES&&word(md,176)===first+count-1&&word(md,158)===first+count);
+ const occupied=new Set();
+ function checkTag(p,id,r,n,prev=-1,next=-1){
+  const t=sectorTag(b,p),F=word(t,8),B=word(t,10);
+  check(p>=0&&p<772&&!occupied.has(p)&&(bitmap[p>>3]&(1<<(p&7)))&&word(t,4)===(id&65535)&&word(t,6)===r);
+  check(((F>>>11)*32+(B>>>11))===n&&(F&2047)===(next&2047)&&(B&2047)===(prev&2047));
+  occupied.add(p);
+ }
+ if(native){
+  const ref=pageOf(blank,7,4);
+  check(identical(b.subarray(0,72),blank.subarray(0,72))&&
+        identical(b.subarray(80,BASE+512*MF),blank.subarray(80,BASE+512*MF))&&
+        identical(b.subarray(TAGS,TAGS+12*MF),blank.subarray(TAGS,TAGS+12*MF)));
+  check(identical(node.subarray(0,78),ref.subarray(0,78))&&identical(node.subarray(78+count*64,270+count*64),ref.subarray(78,270)));
+  for(let j=1;j<=count+4;j++)check(word(node,2034-2*j)===78+64*(j-1));
+  check(identical(page(2).subarray(0,112),pageOf(blank,2).subarray(0,112)));
+  for(let p=0;p<772;p++)if(pageOf(blank,1)[p>>3]&(1<<(p&7))){
+   check((bitmap[p>>3]&(1<<(p&7)))&&identical(sectorTag(b,p),sectorTag(blank,p)));
+   if(p>=11&&p!==270||p>=3&&p<=6)check(identical(page(p),pageOf(blank,p)));
+   occupied.add(p);
+  }
+  check(occupied.size===22&&long(md,186)>=SPARE);
+ }else{
+  checkTag(0,1,0,314);checkTag(270,1,0,314,269);checkTag(1,2,0,97,0);
+  for(let p=2;p<10;p++)checkTag(p,p<6?3:4,(p-2)%4,p===5?0:512,(p-2)%4?p-1:-1,(p-1)%4?p+1:-1);
+ }
+ const files=[];
+ for(let i=0;i<count;i++){
+  const a=word(node,2032-i*2),n=word(node,a+38),k=14*n,len=long(node,a+48),lp=long(sl,k);
+  check(a===78+i*64&&node[a]===36&&node[a+36]===3&&n===first+i&&len>0&&len<=MAXBYTES&&long(sl,k+8)===len);
+  checkTag(lp,-n,0,0);const m=page(lp);
+  check(m[0]>0&&m[0]<32&&m[44]===14&&word(m,42)===21&&word(m,134)>0&&word(m,134)<=3);
+  const name=new TextDecoder().decode(m.slice(1,1+m[0]));
+  check(String.fromCharCode(...node.slice(a+3,a+3+name.length))===name&&(/^(TRACK\d\d\.LMT|PART\d\d\.LMP)$/.test(name)));
+  const data=new Uint8Array(len),chain=[];
+  for(let z=0;z<word(m,134);z++){
+   const start=long(m,136+z*6),cnt=word(m,140+z*6);
+   check(cnt>0&&start+cnt<=772);for(let j=0;j<cnt;j++)chain.push(start+j);
+  }
+  check(chain.length===Math.ceil(len/512)&&chain.length===long(m,128)&&long(sl,k+4)===chain[0]&&512*chain.length===long(node,a+52));
+  for(const [j,p] of chain.entries()){
+   const sz=Math.min(512,len-j*512);
+   checkTag(p,n,j,sz,chain[j-1]??-1,chain[j+1]??-1);
+   data.set(page(p).subarray(0,sz),j*512);
+  }
+  files.push({name,data});
+ }
+ check(occupied.size+long(md,186)===772);
+ for(let p=0;p<772;p++)check(!!(bitmap[p>>3]&(1<<(p&7)))===occupied.has(p));
+ return files;
+}
+// Whole tracks are unmodified LMT0 files. A large track occupies its own
+// sequence of transport volumes. Each LMP0 header describes a byte range.
+function partition(input){
+ const out=[];let group=[],space=USABLE;
+ function disk(files){
+  const d=lisaDisk(files,out.length+1);
+  const read=diskFiles(d.bytes);
+  need(read.length===files.length&&read.every((q,i)=>q.name===files[i].name&&identical(q.data,files[i].data)),'Disk read-back failed.');
+  out.push(d);
+ }
+ function finish(){if(group.length)disk(group);group=[];space=USABLE}
+ for(const [ix,a] of input.entries()){
+  parse(a);
+  const cost=1+Math.ceil(a.length/512);
+  if(cost>space||group.length===MAXFILES)finish();
+  if(cost<=USABLE){
+   group.push({name:'TRACK'+pad(group.length+1)+'.LMT',data:a,ix});space-=cost;
+  }else{
+   const total=Math.ceil(a.length/PIECE);
+   need(total<=99,'Too many disks for this track.');
+   for(let j=0;j<total;j++){
+    const p=a.slice(j*PIECE,(j+1)*PIECE),data=new Uint8Array(p.length+32);
+    str(data,0,'LMP0');put(data,4,j+1);put(data,6,total);big(data,8,a.length);
+    big(data,12,j*PIECE);big(data,16,p.length);big(data,20,long(a,60));big(data,24,long(a,8));
+    data.set(p,32);big(data,28,partCRC(data));
+    disk([{name:'PART'+pad(j+1)+'.LMP',data,ix,part:j+1,total}]);
+   }
+  }
+ }
+ finish();need(out.length>0&&out.length<=99,'Make a smaller set (up to 99 disks).');
+ return out;
+}
+function partCRC(a){
+ let v=0xffffffff;
+ for(let i=0;i<a.length;i++){v^=(i>=28&&i<32)?0:a[i];for(let p=0;p<8;p++)v=(v>>>1)^((v&1)?0xedb88320:0)}
+ return (~v)>>>0;
+}
+function joinParts(files){
+ const msg='Select all disks for the same split track together, once each.';
+ need(files.length>1&&files.length<=99,msg);
+ const parts=files.slice().sort((x,y)=>word(x.data,4)-word(y.data,4)),first=parts[0].data;
+ const total=long(first,8),sum=long(first,20),samples=long(first,24);
+ need(total>MAXBYTES&&total<=576+2*MAXP+416*(MAXP-2)&&Math.ceil(total/PIECE)===parts.length,msg);
+ const out=new Uint8Array(total);
+ for(const [i,{name,data:a}] of parts.entries()){
+  need(name==='PART'+pad(i+1)+'.LMP'&&a.length>32&&tag(a,0)==='LMP0'&&word(a,4)===i+1&&word(a,6)===parts.length&&long(a,8)===total&&long(a,12)===i*PIECE&&long(a,16)===a.length-32&&a.length===32+Math.min(PIECE,total-i*PIECE)&&long(a,20)===sum&&long(a,24)===samples,msg);
+  need(partCRC(a)===long(a,28),'One of the parts is corrupt.');
+  out.set(a.subarray(32),i*PIECE);
+ }
+ need(long(out,60)===sum&&long(out,8)===samples,msg);parse(out);return out;
+}
+function testSet(disks,tracks){
+ for(let i=0;i<tracks.length;i++){
+  const found=disks.flatMap(d=>d.files.filter(f=>f.ix===i));
+  need(found.length>0&&identical(tracks[i],found[0].part?joinParts(found):found[0].data),'Check of the full track failed.');
+ }
+}
+
+
+const $=id=>document.getElementById(id),fmt=n=>n.toLocaleString('en-US');
+let tracks=[],links=[],busy=false;
+function elem(p,t,c,s){const e=document.createElement(t);if(c)e.className=c;if(s!=null)e.textContent=s;p.append(e);return e}
+function button(p,title,fn){const b=elem(p,'button','smallbtn',title);b.onclick=()=>{if(!busy)fn()};return b}
+function url(data,mime='application/octet-stream'){
+ const x=URL.createObjectURL(new Blob([data],{type:mime}));links.push(x);return x;
+}
+function download(p,label,path,u,cls=''){const a=elem(p,'a',cls,label);a.download=path;a.href=u;return a}
+function status(s,bad=false){$('status').textContent=s;$('status').className=bad?'bad':''}
+function fromTrack(data,source){const q=parse(data);return {...q,data,source}}
+function tid(q){return q.title.replace(/[^A-Za-z0-9_]+/g,'_').replace(/^_+|_+$/g,'')||'Track'}
+function checkPlaybackLimit(q){
+ const b=q.data;
+ need(word(b,6)<=4095&&long(b,8)<=1048320&&long(b,12)<=CAP&&b.length<=533054,
+  '“'+q.title+'” is too large for LisaMusic. Try a shorter excerpt. Limits are 4,095 pages and 524,288 packed refill bytes.');
+}
+function render(next,msg=''){
+ next.forEach(checkPlaybackLimit);
+ const img=next.length?partition(next.map(x=>x.data)):[];
+ if(img.length)testSet(img,next.map(x=>x.data));
+ tracks=next;
+ document.querySelectorAll('audio').forEach(e=>e.pause());
+ links.forEach(x=>URL.revokeObjectURL(x));links=[];
+ const cards=$('cards'),exports=$('exports');
+ cards.replaceChildren();exports.replaceChildren();cards.hidden=exports.hidden=!tracks.length;
+ $('help').hidden=!!tracks.length;$('choose').textContent=tracks.length?'Add files…':'Choose files…';
+ status(msg);
+ if(!tracks.length)return;
+ tracks.forEach((q,i)=>{
+  const entry=elem(cards,'div','entry'),info=elem(entry,'div'),right=elem(entry,'div'),t=Math.round(100*q.raw.length/RATE)/100;
+  const l=elem(info,'label','tag','Track '+pad(i+1)+' · '+Math.floor(t/60)+':'+(t%60).toFixed(2).padStart(5,'0'));
+  const name=elem(info,'input');name.type='text';name.maxLength=31;name.value=q.title;name.id='q'+i;l.htmlFor=name.id;
+  const packed=long(q.data,12);
+  elem(info,'p','small',fmt(q.data.length)+' bytes in file · '+fmt(packed)+' refill bytes');
+  const note=elem(info,'p','small',q.source+' · CRC '+hex(long(q.data,60)));
+  const pages=word(q.data,6);
+  elem(info,'p','small','Fits LisaMusic · '+fmt(pages)+' pages · Sum '+word(q.data,16).toString(16).toUpperCase().padStart(4,'0'));
+  const audio=elem(right,'audio');audio.controls=true;audio.preload='metadata';audio.src=url(pcmWav(q.raw),'audio/wav');
+  audio.setAttribute('aria-label','Preview '+q.title);audio.onplay=()=>document.querySelectorAll('audio').forEach(e=>{if(e!==audio)e.pause()});
+  const bar=elem(right,'div','stack');
+  const sav=download(bar,'Save .lmt',tid(q)+'.lmt',url(q.data));
+  const wav=download(bar,'Save WAV',tid(q)+'_7580.wav',audio.src);
+  button(bar,'Remove',()=>render(tracks.filter((_,j)=>i!==j)));
+  function rename(){
+   const title=clean(name.value);name.value=title;
+   if(q.title===title)return;
+   q.title=title;const a=q.data;a.fill(0,18,60);pstr(a,18,title);big(a,60,crc32(a));
+   // Keep both an active download link and the current generated disk in sync.
+   URL.revokeObjectURL(sav.href);sav.href=url(a);sav.download=tid(q)+'.lmt';wav.download=tid(q)+'_7580.wav';
+   note.textContent=q.source+' · CRC '+hex(long(q.data,60));
+   audio.setAttribute('aria-label','Preview '+title);
+   const update=partition(tracks.map(z=>z.data));testSet(update,tracks.map(z=>z.data));
+   update.forEach((d,k)=>{
+    if(!d.files.some(f=>f.ix===i))return;
+    const panel=exports.querySelectorAll('.export')[k];
+    const link=panel.querySelector('a');URL.revokeObjectURL(link.href);link.href=url(d.bytes);
+    d.files.forEach((f,j)=>{
+     const split=f.part?'  ·  Part '+f.part+' of '+f.total:'';
+     panel.querySelectorAll('p')[j].textContent=f.name+'  ·  '+tracks[f.ix].title+split+'  ·  '+fmt(f.data.length)+' B';
+    });
+   });
+
+  }
+  name.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();name.blur()}};
+  name.onchange=rename;
+ });
+ const top=elem(exports,'div','row');
+ elem(top,'span','tag',tracks.length+(tracks.length===1?' track':' tracks')+' · '+img.length+(img.length===1?' disk':' disks')+' · Verified');
+ button(top,'Clear set',()=>render([]));
+ for(const d of img){
+  const section=elem(exports,'div','export'),a=elem(section,'div');
+  elem(a,'h3','',d.volume+'  ·  '+fmt(d.free*512)+' bytes free');
+  for(const f of d.files){
+   const split=f.part?'  ·  Part '+f.part+' of '+f.total:'';
+   elem(a,'p','small',f.name+'  ·  '+tracks[f.ix].title+split+'  ·  '+fmt(f.data.length)+' B');
+  }
+  elem(elem(a,'div','meter'),'i').style.width=(800-d.free)/8+'%';
+  elem(a,'div','small','400K · '+fmt(TOTAL)+' bytes with header and tags');
+  const filename=d.volume+$('suffix').value;
+  const link=download(section,'Download '+filename,filename,url(d.bytes),'button primary');
+  link.dataset.base=d.volume;
+ }
+}
+async function readOne(f){
+ need(f.size>0&&f.size<=256*1024*1024,'Choose a nonempty file under 256 MiB.');
+ const bytes=new Uint8Array(await f.arrayBuffer());
+ if(tag(bytes,0)==='LMT0'||/\.lmt$/i.test(f.name))return fromTrack(bytes,'LMT verified');
+ need(!/\.lmp$/i.test(f.name),'Choose all the disk images for this one split track together.');
+ let raw=raw7580(bytes),clipped=0,how='Original 7,580 Hz bytes';
+ if(!raw){
+  const offline=new OfflineAudioContext(2,1,44100);
+  let d;
+  try{d=await offline.decodeAudioData(bytes.buffer)}
+  catch(e){throw Error('Could not decode this file. Try exporting a 16-bit PCM WAV.')}
+  need(d.sampleRate===44100&&d.numberOfChannels<=2,'Please provide mono or stereo audio.');
+  ({raw,clipped}=resample(d.getChannelData(0),d.getChannelData(d.numberOfChannels-1)));
+  how=d.numberOfChannels===2?'Stereo mixed to mono':'Mono conversion';
+ }
+ const r=encode(raw,f.name.replace(/\.[^./]+$/,''));
+ need(r.file,'A page has 256 large sample changes. Try a quieter version of this passage.');
+ const q=fromTrack(r.file,clipped?fmt(clipped)+' clipped samples':raw.every(x=>x===128)?'Silent mono mix':how);
+ need(identical(q.raw,raw),'Internal audio comparison failed.');
+ return q;
+}
+async function add(items){
+ const files=Array.from(items);if(busy||!files.length)return;
+ busy=true;$('choose').disabled=true;$('cards').inert=true;$('exports').inert=true;
+ status('Checking files locally…');let at='';
+ try{
+  const fresh=[],images=files.filter(f=>/\.(dc42|img|image)$/i.test(f.name));
+  let msg='';
+  if(images.length){
+   need(files.length===images.length&&images.length<=99,'Select disk images separately from recordings.');
+   const set=[];
+   for(const f of images){
+    at=f.name;need(f.size===TOTAL,'Choose an original 400K Disk Maker image with tags.');
+    set.push(...diskFiles(new Uint8Array(await f.arrayBuffer())));
+   }
+   at='';
+   if(set.some(t=>t.name.endsWith('.LMP'))){
+    fresh.push(fromTrack(joinParts(set),'Parts rejoined'));
+    msg='Reassembled and verified the original .lmt from '+images.length+' disks.';
+   }else{
+    for(const f of set)fresh.push(fromTrack(f.data,'Disk file verified'));
+    msg='Disk checksums, file layout and track checksums passed. The tracks below are ready to preview or save.';
+   }
+  }else{
+   need(tracks.length+files.length<=12,'Use up to 12 tracks. Save the current images and clear the set first.');
+   for(const f of files){
+    at=f.name;status('Checking '+f.name+'…');await new Promise(r=>setTimeout(r,16));
+    fresh.push(await readOne(f));
+   }
+  }
+  at='';need(tracks.length+fresh.length<=12,'Clear the set or choose fewer files. Limit 12 tracks.');
+  render([...tracks,...fresh],msg);
+ }catch(e){status((at?at+' — ':'')+e.message+(tracks.length?' Previous tracks are unchanged.':''),true)}
+ finally{busy=false;$('choose').disabled=false;$('cards').inert=false;$('exports').inert=false;$('file').value=''}
+}
+$('suffix').onchange=()=>{
+  for(const link of document.querySelectorAll('#exports a[data-base]')){
+   link.download=link.dataset.base+$('suffix').value;
+   link.textContent='Download '+link.download;
+  }
+};
+$('choose').onclick=()=>$('file').click();
+$('file').onchange=()=>add($('file').files);
+document.addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('on')});
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget)$('drop').classList.remove('on')});
+document.addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('on');add(e.dataTransfer.files)});
+</script></html>

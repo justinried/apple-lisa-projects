@@ -1,0 +1,837 @@
+UNIT LDGuardS;
+{ P03S. Build candidate. No configuration or automatic start.
+  STAT, SAVE, TEST, receipt-bound WORD, DROP. Only WORD can store.
+  The two links supply different transports with the same signatures. }
+INTERFACE
+USES
+  (*$U LDPBDEFS.OBJ*) DriverDefs,
+  (*$U LDPBSUBS.OBJ*) DriverSubs;
+
+FUNCTION Driver(parameters: param_ptr): INTEGER;
+
+IMPLEMENTATION
+(*$R-*)
+(*$X-*)
+
+CONST
+  lcSave = $53415645;
+  lcTest = $54455354;
+  lcDrop = $44524F50;
+  lcStat = $53544154;
+  lsWord = $574F5244;
+TYPE
+  lcSpan = RECORD
+    lcPool, lcLo, lcLast: LONGINT
+  END;
+  lcWords = ARRAY[0..63] OF INTEGER;
+  lcBlock = RECORD
+    lcData: lcWords;
+    lcSum: LONGINT;
+    lcWhy: INTEGER
+  END;
+  lcShot = RECORD
+    lcSlot, lcType, lcCount, lcPace: INTEGER;
+    lcFence: LONGINT;
+    lcDest: lcBlock;
+    lcTail: LONGINT
+  END;
+  lcHold = RECORD
+    lcSlot, lcType, lcCount, lcPace: INTEGER;
+    lcFence, lcTail: LONGINT
+  END;
+  lcPage = RECORD
+    lcSlot, lcType, lcCount, lcPace, lcPart: INTEGER;
+    lcKey: LONGINT;
+    lcOut: lcWords;
+    lcSum, lcTail: LONGINT
+  END;
+  lpBook = RECORD
+    lpPhase, lpDirty, lpTries, lpFirst, lpLast: INTEGER
+  END;
+  lcData2K = PACKED ARRAY[0..2047] OF CHAR;
+  lcBody = RECORD
+    lcBytes: lcData2K;
+    lcCalc: LONGINT
+  END;
+  lcImage = RECORD
+    lcLeft, lcOwner: LONGINT;
+    lcPhase, lcMate: INTEGER;
+    lcFirst, lcAgain, lcFence: LONGINT;
+    lcData: lcBody;
+    lcRight: LONGINT;
+    lcLog, lcTwin: lpBook;
+    lcStop: LONGINT
+  END;
+  lcPtr = ^lcImage;
+
+PROCEDURE LDMBase(VAR lcBase, lcLow, lcHi: LONGINT); EXTERNAL;
+PROCEDURE LD3Seal(VAR lcRec: lcBody); EXTERNAL;
+PROCEDURE LD3Hold(VAR lcArg: lcHold); EXTERNAL;
+PROCEDURE LD3Low(VAR lcArg: lcPage); EXTERNAL;
+PROCEDURE LD3Read(VAR lcArg: lcShot); EXTERNAL;
+PROCEDURE LD3Qual(VAR lcArg: lcBlock); EXTERNAL;
+
+PROCEDURE LD3WLow(VAR lsRec: lcPage); EXTERNAL;
+
+PROCEDURE lpNote(VAR lpB: lpBook; lpErr: INTEGER);
+BEGIN
+  IF lpB.lpFirst = 0 THEN lpB.lpFirst := lpErr;
+  lpB.lpLast := lpErr
+END;
+
+FUNCTION lpAllow(VAR lpB: lpBook): BOOLEAN;
+BEGIN
+  lpAllow := (lpB.lpPhase = 2) AND (lpB.lpDirty = 0)
+    AND ((lpB.lpTries = 1) OR (lpB.lpTries = 2))
+END;
+
+{ Keep a complemented copy of the transaction status across calls.
+  At rest the outer phase and both inner records must agree. }
+PROCEDURE lqZero(VAR lqB: lpBook);
+BEGIN
+  WITH lqB DO
+    BEGIN
+      lpPhase := 0;
+      lpDirty := 0;
+      lpTries := 0;
+      lpFirst := 0;
+      lpLast := 0
+    END
+END;
+
+PROCEDURE lqSync(lcS: lcPtr);
+BEGIN
+  WITH lcS^.lcTwin DO
+    BEGIN
+      lpPhase := -1 - lcS^.lcLog.lpPhase;
+      lpDirty := -1 - lcS^.lcLog.lpDirty;
+      lpTries := -1 - lcS^.lcLog.lpTries;
+      lpFirst := -1 - lcS^.lcLog.lpFirst;
+      lpLast := -1 - lcS^.lcLog.lpLast
+    END
+END;
+
+FUNCTION lqSound(lcS: lcPtr; lqAt: INTEGER): BOOLEAN;
+BEGIN
+  lqSound := FALSE;
+  WITH lcS^.lcLog DO
+    BEGIN
+      IF (lpPhase < 0) OR (lpPhase > 4) OR (lpDirty < 0)
+        OR (lpDirty > 1) OR (lpTries < 0) OR (lpTries > 2)
+        OR (lpFirst < 0) OR (lpFirst > 11)
+        OR (lpLast < 0) OR (lpLast > 11) THEN EXIT(lqSound);
+      IF (lcS^.lcTwin.lpPhase <> -1 - lpPhase)
+        OR (lcS^.lcTwin.lpDirty <> -1 - lpDirty)
+        OR (lcS^.lcTwin.lpTries <> -1 - lpTries)
+        OR (lcS^.lcTwin.lpFirst <> -1 - lpFirst)
+        OR (lcS^.lcTwin.lpLast <> -1 - lpLast) THEN EXIT(lqSound);
+      CASE lqAt OF
+        0,2,3,8: lqSound := (lpPhase = 0) AND (lpDirty = 0)
+          AND (lpTries = 0) AND (lpFirst = 0) AND (lpLast = 0);
+        5: lqSound := lpAllow(lcS^.lcLog) AND
+          (((lpFirst = 0) AND (lpLast = 0) AND (lpTries = 1))
+          OR ((lpFirst >= 5) AND (lpLast >= 5)));
+        6: lqSound := (lpPhase = 3) AND (lpDirty = 1)
+          AND (lpTries = 2) AND (lpFirst >= 5) AND (lpLast >= 7);
+        7: lqSound := (lpPhase = 4) AND (lpDirty = 0)
+          AND (lpTries = 0) AND (lpFirst >= 1) AND (lpFirst <= 4)
+          AND (lpLast = lpFirst);
+        OTHERWISE BEGIN END
+      END
+    END
+END;
+
+PROCEDURE lqReply(VAR lqM: dc_rec; lcS: lcPtr);
+BEGIN
+  WITH lcS^.lcLog DO
+    BEGIN
+      lqM.ar10[3] := lpDirty;
+      lqM.ar10[4] := lpTries;
+      lqM.ar10[5] := lpFirst;
+      lqM.ar10[6] := lpLast;
+      lqM.ar10[7] := lpPhase
+    END
+END;
+
+FUNCTION lcReady(lcDev: ptrdevrec): BOOLEAN;
+VAR
+  lcJob: lcShot;
+  lcWait: lcHold;
+  lcI: INTEGER;
+BEGIN
+  lcReady := FALSE;
+  WITH lcJob DO
+    BEGIN
+      lcSlot := lcDev^.slot_no;
+      lcType := lcDev^.self_ident;
+      lcCount := 0;
+      lcPace := $3352;
+      lcFence := $5331524F;
+      lcTail := $454E4421;
+      FOR lcI := 0 TO 63 DO lcDest.lcData[lcI] := -1;
+      lcDest.lcSum := 0;
+      lcDest.lcWhy := -1
+    END;
+  LD3Read(lcJob);
+  WITH lcJob DO
+    BEGIN
+      IF (lcSlot <> cd_slot1) OR (lcType <> $0080)
+        OR (lcCount <> 64) OR (lcPace <> $3352)
+        OR (lcFence <> $5331524F) OR (lcTail <> $454E4421)
+        THEN EXIT(lcReady);
+      IF (lcDest.lcSum <> 0) OR (lcDest.lcWhy <> -1)
+        THEN EXIT(lcReady);
+      FOR lcI := 0 TO 63 DO
+        IF (lcDest.lcData[lcI] < 0) OR (lcDest.lcData[lcI] > 255)
+          THEN EXIT(lcReady)
+    END;
+  LD3Qual(lcJob.lcDest);
+  IF (lcJob.lcDest.lcWhy <> 0) OR (lcJob.lcDest.lcSum <> -1577119482)
+    OR (lcJob.lcTail <> $454E4421) THEN EXIT(lcReady);
+
+  WITH lcWait DO
+    BEGIN
+      lcSlot := lcDev^.slot_no;
+      lcType := lcDev^.self_ident;
+      lcCount := 0;
+      lcPace := $3352;
+      lcFence := $484C4431;
+      lcTail := $454E4421
+    END;
+  LD3Hold(lcWait);
+  WITH lcWait DO
+    lcReady := (lcSlot = cd_slot1) AND (lcType = 128)
+      AND (lcCount = 16) AND (lcPace = $3352)
+      AND (lcFence = $484C4431) AND (lcTail = $454E4421)
+END;
+
+{ State 0 empty, 1 busy, 2 verified, 3 failed. 4 means absent.
+  5 restored, 6 unresolved, 7 refused before the change.
+  8 verified by TEST, eligible once with matching receipt. }
+PROCEDURE lcMark(lcS: lcPtr; lcStep: INTEGER);
+BEGIN
+  lcS^.lcMate := 12345 - lcStep;
+  lcS^.lcPhase := lcStep
+END;
+
+FUNCTION lcGood(lcD: ptrdevrec; lcS: lcPtr): BOOLEAN;
+BEGIN
+  lcGood := FALSE;
+  IF (lcS = NIL) OR (lcD^.cb_addr <> ORD(lcS)) THEN EXIT(lcGood);
+  WITH lcS^ DO
+    BEGIN
+      IF (lcPhase < 0) OR (lcPhase > 8) OR (lcPhase = 4)
+        OR (lcStop <> $51454E44) THEN EXIT(lcGood);
+      lcGood := (lcLeft = $13572468) AND (lcRight = $12345678)
+        AND (lcOwner = ORD(lcD)) AND (lcMate = 12345 - lcPhase)
+        AND (lcFence = ORD(lcS))
+    END
+END;
+
+PROCEDURE lcWipe(lcS: lcPtr);
+VAR lcI: INTEGER;
+BEGIN
+  WITH lcS^ DO
+    BEGIN
+      lqZero(lcLog);
+      lqZero(lcTwin);
+      lcFirst := 0;
+      lcAgain := 0;
+      lcData.lcCalc := 0;
+      FOR lcI := 0 TO 2047 DO lcData.lcBytes[lcI] := CHR(0)
+    END
+END;
+
+{ Reserve a record before any call that could allow reentry.
+  A nil result with success means the device has no record. }
+FUNCTION lcTake(lcD: ptrdevrec; VAR lcB: lcSpan;
+                VAR lcS: lcPtr; VAR lcOld: INTEGER): BOOLEAN;
+VAR
+  lcPrev: intson_type;
+  lcAddr: LONGINT;
+BEGIN
+  lcS := NIL;
+  lcOld := 4;
+  lcTake := FALSE;
+  INTSOFF(slotints,lcPrev);
+  lcAddr := lcD^.cb_addr;
+  IF lcAddr = ORD(NIL) THEN lcTake := TRUE
+  ELSE IF (lcAddr >= lcB.lcLo) AND (lcAddr <= lcB.lcLast)
+    AND (NOT ODD(lcAddr)) THEN
+    BEGIN
+      lcS := POINTER(lcAddr);
+      IF lcGood(lcD,lcS) THEN
+        IF lqSound(lcS,lcS^.lcPhase) THEN
+          BEGIN
+            lcOld := lcS^.lcPhase;
+            lcMark(lcS,1);
+            lcTake := TRUE
+          END
+    END;
+  INTSON(lcPrev)
+END;
+
+FUNCTION lcDone(lcD: ptrdevrec; lcS: lcPtr; lcNew: INTEGER): BOOLEAN;
+VAR lcPrev: intson_type;
+BEGIN
+  lcDone := FALSE;
+  INTSOFF(slotints,lcPrev);
+  IF lcGood(lcD,lcS) THEN
+    IF (lcS^.lcPhase = 1) AND lqSound(lcS,lcNew) THEN
+      BEGIN
+        lcMark(lcS,lcNew);
+        lcDone := TRUE
+      END;
+  INTSON(lcPrev)
+END;
+
+{ UP serializes initialization. Publish the address last.
+  Roll back the grant if the device acquired a record meanwhile. }
+FUNCTION lcUp(lcD: ptrdevrec; VAR lcB: lcSpan): INTEGER;
+VAR
+  lcAddr: LONGINT;
+  lcS: lcPtr;
+  lcPrev: intson_type;
+BEGIN
+  lcUp := 656;
+  lcAddr := ORD(NIL);
+  lcS := NIL;
+  INTSOFF(slotints,lcPrev);
+  IF lcD^.cb_addr = ORD(NIL) THEN
+    BEGIN
+      lcUp := 610;
+      IF GETSPACE(SIZEOF(lcImage),lcB.lcPool,lcAddr) THEN
+        IF (lcAddr >= lcB.lcLo) AND (lcAddr <= lcB.lcLast)
+          AND (NOT ODD(lcAddr)) AND (lcAddr <> ORD(NIL)) THEN
+          BEGIN
+            lcS := POINTER(lcAddr)
+          END
+        ELSE IF (lcAddr <> ORD(NIL)) AND (NOT ODD(lcAddr)) THEN
+          RELSPACE(lcAddr,lcB.lcPool)
+    END;
+  INTSON(lcPrev);
+  IF lcS = NIL THEN EXIT(lcUp);
+  lcWipe(lcS);
+  WITH lcS^ DO
+    BEGIN
+      lcStop := $51454E44;
+      lcLeft := $13572468;
+      lcRight := $12345678;
+      lcOwner := ORD(lcD);
+      lcFence := lcAddr
+    END;
+  lqSync(lcS);
+  lcMark(lcS,0);
+  INTSOFF(slotints,lcPrev);
+  IF lcD^.cb_addr = ORD(NIL) THEN
+    BEGIN
+      lcD^.cb_addr := lcAddr;
+      lcUp := 0
+    END
+  ELSE
+    BEGIN
+      lqZero(lcS^.lcTwin);
+      lcS^.lcStop := 0;
+      lcS^.lcLeft := 0;
+      lcS^.lcRight := 0;
+      lcS^.lcOwner := 0;
+      lcS^.lcFence := 0;
+      lcS^.lcMate := 0;
+      RELSPACE(lcAddr,lcB.lcPool);
+      lcUp := 656
+    END;
+  INTSON(lcPrev)
+END;
+
+{ Only a coherent, clean record may be released. Busy on entry.
+  Make the record unreachable and invalidate it before returning it. }
+FUNCTION lcFree(lcD: ptrdevrec; lcS: lcPtr; VAR lcB: lcSpan;
+                lcOld: INTEGER): INTEGER;
+VAR lcPrev: intson_type;
+BEGIN
+  lcFree := 656;
+  IF NOT lcGood(lcD,lcS) THEN EXIT(lcFree);
+  IF lcS^.lcPhase <> 1 THEN EXIT(lcFree);
+  IF NOT lqSound(lcS,lcOld) THEN EXIT(lcFree);
+  IF (lcOld = 6) OR (lcS^.lcLog.lpDirty <> 0) THEN EXIT(lcFree);
+  lcWipe(lcS);
+  INTSOFF(slotints,lcPrev);
+  IF lcGood(lcD,lcS) THEN
+    IF lcS^.lcPhase = 1 THEN
+      BEGIN
+        lcD^.cb_addr := ORD(NIL);
+        WITH lcS^ DO
+          BEGIN
+            lcStop := 0;
+            lcOwner := 0;
+            lcFence := 0;
+            lcLeft := 0;
+            lcRight := 0;
+            lcPhase := 0;
+            lcMate := 0
+          END;
+        RELSPACE(ORD(lcS),lcB.lcPool);
+        lcFree := 0
+      END;
+  INTSON(lcPrev)
+END;
+
+FUNCTION lcPair(lcDev: ptrdevrec; lcS: lcPtr;
+                VAR lcA, lcB, lcMix: LONGINT): BOOLEAN;
+VAR
+  lcBuf: lcPage;
+  lcLap, lcP, lcI, lcN, lcV: INTEGER;
+BEGIN
+  lcPair := FALSE;
+  lcMix := 0;
+  FOR lcLap := 1 TO 2 DO
+    BEGIN
+      IF NOT lcReady(lcDev) THEN EXIT(lcPair);
+      lcBuf.lcSum := 0;
+      FOR lcP := 0 TO 31 DO
+        BEGIN
+          WITH lcBuf DO
+            BEGIN
+              lcSlot := lcDev^.slot_no;
+              lcType := lcDev^.self_ident;
+              lcCount := 0;
+              lcPace := $3352;
+              lcPart := lcP;
+              lcKey := $53314C48;
+              lcTail := $454E4421;
+              FOR lcI := 0 TO 63 DO lcOut[lcI] := -1
+            END;
+          LD3Low(lcBuf);
+          WITH lcBuf DO
+            BEGIN
+              IF (lcSlot <> cd_slot1) OR (lcType <> 128)
+                OR (lcCount <> 64) OR (lcPace <> $3352)
+                OR (lcPart <> lcP) OR (lcKey <> $53314C48)
+                OR (lcTail <> $454E4421) THEN EXIT(lcPair);
+              FOR lcI := 0 TO 63 DO
+                BEGIN
+                  lcV := lcOut[lcI];
+                  IF (lcV < 0) OR (lcV > 255) THEN EXIT(lcPair);
+                  lcN := lcP * 64 + lcI;
+                  IF lcLap = 1 THEN
+                    BEGIN
+                      lcS^.lcData.lcBytes[lcN] := CHR(lcV);
+                      IF lcV <> ORD(lcS^.lcData.lcBytes[0]) THEN lcMix := 1
+                    END
+                  ELSE IF lcV <> ORD(lcS^.lcData.lcBytes[lcN])
+                    THEN EXIT(lcPair)
+                END
+            END;
+          IF NOT lcGood(lcDev,lcS) THEN EXIT(lcPair);
+          IF lcS^.lcPhase <> 1 THEN EXIT(lcPair)
+        END;
+      IF lcLap = 1 THEN lcA := lcBuf.lcSum ELSE lcB := lcBuf.lcSum
+    END;
+  lcPair := lcA = lcB
+END;
+
+FUNCTION lcValid(VAR lcReq: dc_rec; lcOp: LONGINT): BOOLEAN;
+VAR lcI: INTEGER;
+BEGIN
+  lcValid := FALSE;
+  WITH lcReq DO
+    BEGIN
+      IF dversion <> 3 THEN EXIT(lcValid);
+      IF dcode <> $424B THEN EXIT(lcValid);
+      IF ar10[0] <> $50303353 THEN EXIT(lcValid);
+      IF ar10[1] <> lcOp THEN EXIT(lcValid);
+      IF ar10[9] <> $454E4421 THEN EXIT(lcValid);
+      IF lcOp <> lsWord THEN
+        FOR lcI := 2 TO 8 DO
+          IF ar10[lcI] <> 0 THEN EXIT(lcValid)
+    END;
+  lcValid := TRUE
+END;
+
+{ A SAVE has two complete passes. TEST reads the owned bytes only. }
+FUNCTION lcKeep(lcDev: ptrdevrec; lcS: lcPtr;
+                VAR lcReq: dc_rec; lcOp: LONGINT): BOOLEAN;
+VAR lcA, lcB, lcMix: LONGINT;
+BEGIN
+  lcKeep := FALSE;
+  IF lcOp = lcSave THEN
+    BEGIN
+      lcA := 0;
+      lcB := -1;
+      lcMix := 0;
+      IF NOT lcPair(lcDev,lcS,lcA,lcB,lcMix) THEN
+        EXIT(lcKeep);
+      IF (lcMix <> 1) OR (lcA <> lcB) THEN
+        EXIT(lcKeep)
+    END
+  ELSE
+    BEGIN
+      lcA := lcS^.lcFirst;
+      lcB := lcS^.lcAgain;
+      IF (lcA <> lcB) OR (lcA <> lcS^.lcData.lcCalc) THEN
+        EXIT(lcKeep)
+    END;
+  IF lcA = 0 THEN lcS^.lcData.lcCalc := 1
+  ELSE lcS^.lcData.lcCalc := 0;
+  LD3Seal(lcS^.lcData);
+  IF NOT lcGood(lcDev,lcS) THEN EXIT(lcKeep);
+  IF (lcS^.lcPhase <> 1) OR (lcS^.lcData.lcCalc <> lcA) THEN
+    EXIT(lcKeep);
+  IF NOT lcValid(lcReq,lcOp) THEN
+    EXIT(lcKeep);
+  lcS^.lcFirst := lcA;
+  lcS^.lcAgain := lcB;
+  WITH lcReq DO
+    BEGIN
+      ar10[2] := 2048;
+      ar10[3] := 128;
+      ar10[4] := -1577119482;
+      ar10[5] := lcA;
+      ar10[6] := lcB;
+      ar10[7] := lcS^.lcData.lcCalc;
+      ar10[8] := $4B455054
+    END;
+  lcKeep := TRUE
+END;
+
+{ A WORD packet must repeat the saved checksum and byte pair.
+  These values can refuse a transfer. The word is derived solely
+  from the verified, driver-owned copy. No caller addresses or data
+  are passed to any of the bus routines. }
+FUNCTION lsPermit(VAR lsM: dc_rec; lsS: lcPtr): BOOLEAN;
+VAR lsV: INTEGER;
+BEGIN
+  lsPermit := FALSE;
+  IF NOT lcValid(lsM,lsWord) THEN EXIT(lsPermit);
+  lsV := ORD(lsS^.lcData.lcBytes[0]);
+  WITH lsM DO
+    lsPermit := (ar10[2] = lsS^.lcFirst)
+      AND (ar10[3] = lsV) AND (ar10[4] = 255 - lsV)
+      AND (ar10[5] = -1577119482) AND (ar10[6] = 2048)
+      AND (ar10[7] = $53314C4F) AND (ar10[8] = $4F4E4345)
+END;
+
+FUNCTION lsLive(lsD: ptrdevrec; lsS: lcPtr): BOOLEAN;
+BEGIN
+  lsLive := FALSE;
+  IF NOT lcGood(lsD,lsS) THEN EXIT(lsLive);
+  WITH lsD^ DO
+    lsLive := (slot_no = cd_slot1) AND (self_ident = $0080)
+      AND (iochannel = -1) AND (device_no = -1)
+      AND (devt = seqdev) AND (NOT blockstructured)
+      AND (NOT permanent) AND (required_drvr = NIL)
+      AND (lsS^.lcPhase = 1)
+END;
+
+FUNCTION lsSeal(lsD: ptrdevrec; lsS: lcPtr): BOOLEAN;
+VAR lsC: LONGINT;
+BEGIN
+  lsSeal := FALSE;
+  IF NOT lsLive(lsD,lsS) THEN EXIT(lsSeal);
+  WITH lsS^ DO
+    BEGIN
+      lsC := lcFirst;
+      IF (lsC <> lcAgain) OR (lsC <> lcData.lcCalc)
+        THEN EXIT(lsSeal);
+      IF lsC = 0 THEN lcData.lcCalc := 1 ELSE lcData.lcCalc := 0;
+      LD3Seal(lcData);
+      lsSeal := (lsC = lcData.lcCalc) AND (lsC = lcFirst)
+        AND (lsC = lcAgain) AND lsLive(lsD,lsS)
+    END
+END;
+
+FUNCTION lsGate(lsD: ptrdevrec; lsS: lcPtr): BOOLEAN;
+BEGIN
+  lsGate := FALSE;
+  IF NOT lsLive(lsD,lsS) THEN EXIT(lsGate);
+  IF NOT lcReady(lsD) THEN EXIT(lsGate);
+  lsGate := lsLive(lsD,lsS)
+END;
+
+{ Compare every high byte. Only the changed pass accepts a
+  complemented byte zero. Require the original CRC on other passes. }
+FUNCTION lsMatch(lsD: ptrdevrec; lsS: lcPtr; lsMode: INTEGER): BOOLEAN;
+VAR
+  lsBuf: lcPage;
+  lsP, lsI, lsN, lsWant: INTEGER;
+  lsSame: BOOLEAN;
+BEGIN
+  lsMatch := FALSE;
+  lsSame := TRUE;
+  lsBuf.lcSum := 0;
+  FOR lsP := 0 TO 31 DO
+    BEGIN
+      IF NOT lsLive(lsD,lsS) THEN EXIT(lsMatch);
+      WITH lsBuf DO
+        BEGIN
+          lcSlot := lsD^.slot_no;
+          lcType := lsD^.self_ident;
+          lcCount := 0;
+          lcPace := $3352;
+          lcPart := lsP;
+          lcKey := $53314C48;
+          lcTail := $454E4421;
+          FOR lsI := 0 TO 63 DO lcOut[lsI] := -1
+        END;
+      LD3Low(lsBuf);
+      WITH lsBuf DO
+        BEGIN
+          IF (lcSlot <> cd_slot1) OR (lcType <> 128)
+            OR (lcCount <> 64) OR (lcPace <> $3352)
+            OR (lcPart <> lsP) OR (lcKey <> $53314C48)
+            OR (lcTail <> $454E4421) THEN EXIT(lsMatch);
+          FOR lsI := 0 TO 63 DO
+            BEGIN
+              lsN := lsP * 64 + lsI;
+              lsWant := ORD(lsS^.lcData.lcBytes[lsN]);
+              IF (lsMode = 1) AND (lsN = 0) THEN lsWant := 255 - lsWant;
+              IF lcOut[lsI] <> lsWant THEN lsSame := FALSE
+            END
+        END
+    END;
+  IF lsMode = 1 THEN
+    BEGIN IF lsBuf.lcSum = lsS^.lcFirst THEN EXIT(lsMatch) END
+  ELSE IF lsBuf.lcSum <> lsS^.lcFirst THEN EXIT(lsMatch);
+  lsMatch := lsSame AND lsLive(lsD,lsS)
+END;
+
+{ One attempt. Mode 1 changes, 2 restores, 3 is the final repair.
+  A missing acknowledgement leaves us responsible for restoration. }
+FUNCTION lsPut(lsD: ptrdevrec; lsS: lcPtr; lsMode: INTEGER): BOOLEAN;
+VAR lsBuf: lcPage; lsI, lsOld, lsWant: INTEGER;
+BEGIN
+  lsPut := FALSE;
+  IF NOT lsLive(lsD,lsS) THEN EXIT(lsPut);
+  IF (lsMode < 1) OR (lsMode > 3) THEN EXIT(lsPut);
+  WITH lsS^.lcLog DO
+    IF (lpPhase <> 1) OR (lpDirty <> 1) OR (lpTries <> lsMode-1)
+      THEN EXIT(lsPut);
+  lsOld := ORD(lsS^.lcData.lcBytes[0]);
+  IF lsMode = 1 THEN lsWant := 255 - lsOld ELSE lsWant := lsOld;
+  WITH lsBuf DO
+    BEGIN
+      lcSlot := lsD^.slot_no;
+      lcType := lsD^.self_ident;
+      lcCount := 0;
+      lcPace := $3352;
+      lcPart := 0;
+      lcKey := $53315752;
+      lcOut[0] := lsMode;
+      lcOut[1] := lsOld;
+      lcOut[2] := 255 - lsOld;
+      lcOut[3] := lsWant;
+      FOR lsI := 4 TO 63 DO lcOut[lsI] := -1;
+      lcSum := $574F5244;
+      lcTail := $454E4421
+    END;
+  LD3WLow(lsBuf);
+  WITH lsBuf DO
+    BEGIN
+      IF (lcSlot <> cd_slot1) OR (lcType <> 128)
+        OR (lcPace <> $3352) OR (lcPart <> 0)
+        OR (lcKey <> $53315752) OR (lcSum <> $574F5244)
+        OR (lcTail <> $454E4421) OR (lcOut[0] <> lsMode)
+        OR (lcOut[1] <> lsOld) OR (lcOut[2] <> 255 - lsOld)
+        OR (lcOut[3] <> lsWant) THEN EXIT(lsPut);
+      FOR lsI := 4 TO 63 DO IF lcOut[lsI] <> -1 THEN EXIT(lsPut);
+      lsPut := (lcCount = 1) OR ((lsMode > 1) AND (lcCount = 2))
+    END
+END;
+
+{ Never return to a caller for approval or consult the request
+  while a change is outstanding. Each repair starts with a new
+  identity and stability check followed by a backup CRC check. }
+PROCEDURE lsRepair(lsD: ptrdevrec; lsS: lcPtr);
+VAR lsM: INTEGER;
+BEGIN
+  WITH lsS^.lcLog DO
+    BEGIN
+      lpTries := lpTries + 1;
+      lsM := lpTries + 1;
+      IF NOT lsGate(lsD,lsS) THEN
+        BEGIN lpNote(lsS^.lcLog,7); EXIT(lsRepair) END;
+      IF NOT lsSeal(lsD,lsS) THEN
+        BEGIN lpNote(lsS^.lcLog,8); EXIT(lsRepair) END;
+      IF NOT lsPut(lsD,lsS,lsM) THEN
+        BEGIN lpNote(lsS^.lcLog,9); EXIT(lsRepair) END;
+      IF NOT lsMatch(lsD,lsS,lsM) THEN
+        BEGIN lpNote(lsS^.lcLog,10); EXIT(lsRepair) END;
+      IF NOT lsSeal(lsD,lsS) THEN
+        BEGIN lpNote(lsS^.lcLog,11); EXIT(lsRepair) END;
+      lpDirty := 0;
+      lpPhase := 2
+    END
+END;
+
+FUNCTION lsTrial(lsD: ptrdevrec; lsS: lcPtr): BOOLEAN;
+VAR lsWhy: INTEGER;
+BEGIN
+  lsTrial := FALSE;
+  lsS^.lcLog.lpPhase := 1;
+  lsWhy := 0;
+  IF NOT lsSeal(lsD,lsS) THEN lsWhy := 1
+  ELSE IF NOT lsGate(lsD,lsS) THEN lsWhy := 2
+  ELSE IF NOT lsMatch(lsD,lsS,0) THEN lsWhy := 3
+  ELSE IF NOT lsGate(lsD,lsS) THEN lsWhy := 4
+  ELSE IF NOT lsSeal(lsD,lsS) THEN lsWhy := 1;
+  IF lsWhy <> 0 THEN
+    BEGIN
+      lpNote(lsS^.lcLog,lsWhy);
+      lsS^.lcLog.lpPhase := 4;
+      EXIT(lsTrial)
+    END;
+
+  lsS^.lcLog.lpDirty := 1;
+  IF NOT lsPut(lsD,lsS,1) THEN lpNote(lsS^.lcLog,5)
+  ELSE IF NOT lsMatch(lsD,lsS,1) THEN lpNote(lsS^.lcLog,6);
+  lsRepair(lsD,lsS);
+  IF lsS^.lcLog.lpDirty <> 0 THEN lsRepair(lsD,lsS);
+  IF lsS^.lcLog.lpDirty <> 0 THEN lsS^.lcLog.lpPhase := 3;
+  lsTrial := lpAllow(lsS^.lcLog) AND (lsS^.lcLog.lpFirst = 0)
+END;
+
+{ A phase 8 status provides the original byte and CRC for recording
+  before the operator decides whether to try a reversible change. }
+FUNCTION lcCtl(lcDev: ptrdevrec; VAR lcB: lcSpan; lcS: lcPtr;
+               lcAdr: LONGINT; VAR lcNext: INTEGER): INTEGER;
+CONST
+  lcBase = $00F60000;
+  lcTop = $00F7FFD4;
+VAR
+  lcSeg, lcOff, lcOp: LONGINT;
+  lcErr: INTEGER;
+  lcMsg: ^dc_rec;
+  lqOK: BOOLEAN;
+BEGIN
+  lcCtl := 656;
+  IF (lcAdr < lcBase) OR (lcAdr > lcTop) THEN EXIT(lcCtl);
+  IF ODD(lcAdr) THEN EXIT(lcCtl);
+  lcErr := 999;
+  lcSeg := 0;
+  lcOff := -1;
+  CVT_BUFF_ADDR(lcErr,TRUE,lcAdr,44,lcSeg,lcOff);
+  IF lcErr <> 0 THEN EXIT(lcCtl);
+  IF (lcSeg = 0) OR (lcOff < 0) THEN EXIT(lcCtl);
+  lcMsg := POINTER(lcAdr);
+  lcOp := lcMsg^.ar10[1];
+  IF NOT lcValid(lcMsg^,lcOp) THEN EXIT(lcCtl);
+  IF lcS = NIL THEN
+    BEGIN
+      IF (lcOp <> lcStat) OR (lcDev^.cb_addr <> ORD(NIL))
+        THEN EXIT(lcCtl)
+    END
+  ELSE
+    BEGIN
+      IF NOT lcGood(lcDev,lcS) THEN EXIT(lcCtl);
+      IF lcS^.lcPhase <> 1 THEN EXIT(lcCtl)
+    END;
+  IF lcOp = lcStat THEN
+    BEGIN
+      IF lcNext = 8 THEN
+        BEGIN
+          IF NOT lsSeal(lcDev,lcS) THEN
+            BEGIN lcNext := 3; EXIT(lcCtl) END;
+          lcMsg^.ar10[3] := ORD(lcS^.lcData.lcBytes[0]);
+          lcMsg^.ar10[4] := 255 - lcMsg^.ar10[3];
+          lcMsg^.ar10[5] := lcS^.lcFirst;
+          lcMsg^.ar10[6] := lcS^.lcAgain;
+          lcMsg^.ar10[7] := -1577119482
+        END
+      ELSE IF lcNext >= 5 THEN lqReply(lcMsg^,lcS);
+      lcMsg^.ar10[2] := lcNext;
+      lcMsg^.ar10[8] := lcStat;
+      lcCtl := 0;
+      EXIT(lcCtl)
+    END;
+  IF lcOp = lsWord THEN
+    BEGIN
+      IF lcNext <> 8 THEN EXIT(lcCtl);
+      IF NOT lqSound(lcS,8) THEN EXIT(lcCtl);
+      IF NOT lsPermit(lcMsg^,lcS) THEN EXIT(lcCtl);
+      lqOK := lsTrial(lcDev,lcS);
+      IF NOT lcGood(lcDev,lcS) THEN EXIT(lcCtl);
+      IF lcS^.lcPhase <> 1 THEN EXIT(lcCtl);
+      lcNext := 6;
+      IF lcS^.lcLog.lpPhase = 4 THEN lcNext := 7;
+      IF lpAllow(lcS^.lcLog) THEN lcNext := 5;
+      lqSync(lcS);
+      IF NOT lqSound(lcS,lcNext) THEN EXIT(lcCtl);
+      IF (NOT lqOK) OR (lcNext <> 5) THEN EXIT(lcCtl);
+      IF NOT lsPermit(lcMsg^,lcS) THEN EXIT(lcCtl);
+      lcMsg^.ar10[2] := lcNext;
+      lqReply(lcMsg^,lcS);
+      lcMsg^.ar10[8] := lsWord;
+      lcCtl := 0;
+      EXIT(lcCtl)
+    END;
+  IF lcOp = lcDrop THEN
+    BEGIN
+      IF lcFree(lcDev,lcS,lcB,lcNext) <> 0 THEN EXIT(lcCtl);
+      lcNext := 4;
+      IF NOT lcValid(lcMsg^,lcOp) THEN EXIT(lcCtl);
+      lcMsg^.ar10[2] := 4;
+      lcMsg^.ar10[8] := $444F4E45;
+      lcCtl := 0;
+      EXIT(lcCtl)
+    END;
+  IF ((lcOp = lcSave) AND (lcNext = 0))
+    OR ((lcOp = lcTest) AND ((lcNext = 2) OR (lcNext = 8))) THEN
+    BEGIN
+      lcNext := 3;
+      IF NOT lcKeep(lcDev,lcS,lcMsg^,lcOp) THEN EXIT(lcCtl);
+      IF lcOp = lcTest THEN lcNext := 8 ELSE lcNext := 2;
+      lcCtl := 0
+    END
+END;
+
+FUNCTION Driver;
+VAR
+  lcDev: ptrdevrec;
+  lcS: lcPtr;
+  lcB: lcSpan;
+  lcNext, lcErr: INTEGER;
+BEGIN
+  Driver := 656;
+  IF parameters = NIL THEN EXIT(Driver);
+  lcDev := parameters^.configptr;
+  IF lcDev = NIL THEN EXIT(Driver);
+  IF (parameters^.fnctn_code <> dinit) AND
+     (parameters^.fnctn_code <> ddown) AND
+     (parameters^.fnctn_code <> dcontrol) THEN EXIT(Driver);
+  WITH lcDev^ DO
+    BEGIN
+      IF slot_no <> cd_slot1 THEN EXIT(Driver);
+      IF (iochannel <> -1) OR (device_no <> -1) THEN EXIT(Driver);
+      IF (devt <> seqdev) OR blockstructured THEN EXIT(Driver);
+      IF permanent OR (required_drvr <> NIL) THEN EXIT(Driver);
+      IF self_ident <> $0080 THEN EXIT(Driver)
+    END;
+  IF (SIZEOF(dc_rec) <> 44) OR (SIZEOF(lcBlock) <> 134)
+    OR (SIZEOF(lcShot) <> 150) OR (SIZEOF(lcPage) <> 150)
+    OR (SIZEOF(lcHold) <> 16) OR (SIZEOF(lcImage) <> 2104)
+    OR (SIZEOF(lcBody) <> 2052) OR (SIZEOF(lpBook) <> 10)
+    OR (cd_slot1 <> 0) THEN EXIT(Driver);
+  LDMBase(lcB.lcPool,lcB.lcLo,lcB.lcLast);
+  IF (lcB.lcPool = ORD(NIL)) OR (lcB.lcLo > lcB.lcLast)
+    THEN EXIT(Driver);
+  IF parameters^.fnctn_code = dinit THEN
+    BEGIN Driver := lcUp(lcDev,lcB); EXIT(Driver) END;
+  IF NOT lcTake(lcDev,lcB,lcS,lcNext) THEN EXIT(Driver);
+  IF parameters^.fnctn_code = ddown THEN
+    BEGIN
+      IF lcS = NIL THEN Driver := 0
+      ELSE IF lcNext = 6 THEN
+        BEGIN
+          IF NOT lcDone(lcDev,lcS,lcNext) THEN EXIT(Driver);
+          Driver := 656
+        END
+      ELSE Driver := lcFree(lcDev,lcS,lcB,lcNext);
+      EXIT(Driver)
+    END;
+  lcErr := lcCtl(lcDev,lcB,lcS,parameters^.parptr,lcNext);
+  IF lcNext <> 4 THEN
+    IF NOT lcDone(lcDev,lcS,lcNext) THEN EXIT(Driver);
+  Driver := lcErr
+END;
+
+END.

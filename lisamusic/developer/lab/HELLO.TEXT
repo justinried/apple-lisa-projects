@@ -1,0 +1,63 @@
+UNIT HelloDrv;
+{ Teaching unit only. No registration, allocation or hardware access. }
+INTERFACE
+USES
+  (*$U LDPBDEFS.OBJ*) DriverDefs,
+  (*$U LDPBSUBS.OBJ*) DriverSubs;
+FUNCTION Driver(parameters: param_ptr): INTEGER;
+IMPLEMENTATION
+(*$R-*)
+(*$X-*)
+
+{ Keep the packet check independent of the OS and the address conversion. }
+FUNCTION Answer(VAR m: dc_rec): INTEGER;
+VAR i: INTEGER;
+BEGIN
+  Answer := 656;
+  IF m.dversion <> 3 THEN EXIT(Answer);
+  IF m.dcode <> $4C42 THEN EXIT(Answer);
+  IF m.ar10[0] <> $4C414231 THEN EXIT(Answer);  { LAB1 }
+  IF m.ar10[1] <> $50494E47 THEN EXIT(Answer);  { PING }
+  IF m.ar10[9] <> $454E4421 THEN EXIT(Answer);  { END! }
+  FOR i := 2 TO 8 DO
+    IF m.ar10[i] <> 0 THEN EXIT(Answer);
+  m.ar10[2] := $504F4E47;                       { PONG }
+  Answer := 0
+END;
+
+{ LisaMusic's deliberately narrow LOS 3 stack convention. }
+FUNCTION Control(addr: LONGINT): INTEGER;
+VAR err: INTEGER;
+    seg, off: LONGINT;
+    m: ^dc_rec;
+BEGIN
+  Control := 656;
+  IF SIZEOF(dc_rec) <> 44 THEN EXIT(Control);
+  IF (addr < $00F60000) OR (addr > $00F7FFD4) OR ODD(addr)
+    THEN EXIT(Control);
+  err := 999;
+  seg := 0;
+  off := -1;
+  CVT_BUFF_ADDR(err,TRUE,addr,44,seg,off);
+  IF (err <> 0) OR (seg = 0) OR (off < 0) THEN EXIT(Control);
+  m := POINTER(addr);
+  Control := Answer(m^)
+END;
+
+FUNCTION Driver;
+VAR dev: ptrdevrec;
+BEGIN
+  Driver := 656;
+  IF parameters = NIL THEN EXIT(Driver);
+  dev := parameters^.configptr;
+  IF dev = NIL THEN EXIT(Driver);
+  IF dev^.devt <> seqdev THEN EXIT(Driver);
+  IF dev^.blockstructured THEN EXIT(Driver);
+  IF dev^.permanent THEN EXIT(Driver);
+  IF dev^.required_drvr <> NIL THEN EXIT(Driver);
+  IF parameters^.fnctn_code = dinit THEN Driver := 0
+  ELSE IF parameters^.fnctn_code = ddown THEN Driver := 0
+  ELSE IF parameters^.fnctn_code = dcontrol THEN
+    Driver := Control(parameters^.parptr)
+END;
+END.

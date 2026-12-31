@@ -1,0 +1,3 @@
+.equ LDSN,8
+.equ MEDIA,(106+LDSN)*131072
+.equ CAP0,524288

@@ -1,0 +1,26 @@
+UNIT LDMSpan;
+{ P03S. Driver link only. Read the OS system area pointer.
+  Limit candidate control blocks to its logical segment. }
+INTERFACE
+USES
+  (*$U LDPBDEFS.OBJ*) DriverDefs;
+
+PROCEDURE LDMBase(VAR lmBase, lmLow, lmLast: LONGINT);
+
+IMPLEMENTATION
+(*$R-*)
+(*$X-*)
+
+PROCEDURE LDMBase;
+VAR lmPtr: ^LONGINT;
+BEGIN
+  lmPtr := POINTER(bsysglob);
+  lmBase := lmPtr^;
+  lmLow := 1;
+  lmLast := 0;
+  IF (lmBase < 131072) OR (lmBase >= $00FC0000) THEN EXIT(LDMBase);
+  lmLow := (lmBase DIV 131072) * 131072;
+  lmLast := lmLow + 131072 - 2104
+END;
+
+END.

@@ -1,0 +1,40 @@
+        .PROC   LD3HOLD
+; P03I. For the scratch driver only. LOW can hold the Z80 in reset.
+; VAR record in private RAM. Slot 0, type 2, count 4, pace 6,
+; key 8, tail 12. Publish 16 only after a full set of equal repeats.
+        MOVEM.L D0-D3/A0-A2,-(SP)
+        MOVE.L  32(SP),A0
+        TST.W   (A0)
+        BNE.S   @9
+        CMPI.W  #$0080,2(A0)
+        BNE.S   @9
+        TST.W   4(A0)
+        BNE.S   @9
+        CMPI.W  #$3352,6(A0)
+        BNE.S   @9
+        CMPI.L  #$484C4431,8(A0)
+        BNE.S   @9
+        CMPI.L  #$454E4421,12(A0)
+        BNE.S   @9
+        MOVE.L  #$00FC0000,A1
+        MOVE.W  20(A1),D0
+        TST.W   6(A0)
+        CMPI.B  #$4C,D0
+        BNE.S   @9
+        MOVE.W  3588(A1),D0
+        TST.W   6(A0)
+        MOVEQ   #15,D1
+@1      MOVEQ   #111,D2
+@2      NOP
+        DBRA    D2,@2
+        MOVE.W  3588(A1),D3
+        TST.W   6(A0)
+        CMP.W   D0,D3
+        BNE.S   @9
+        DBRA    D1,@1
+        MOVE.W  #16,4(A0)
+@9      MOVE.L  28(SP),32(SP)
+        MOVEM.L (SP)+,D0-D3/A0-A2
+        ADDQ.L  #4,SP
+        RTS
+        .END

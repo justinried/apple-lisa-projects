@@ -1,0 +1,1029 @@
+{ The process owns the sound session. The view holds drawing state only. }
+VAR
+  songDoc: TLMDoc;
+  songView: TLMView;
+  wakeAt: LONGINT;
+
+{ SYS1LIB exports MOVEFOLD. Its WindowPtr is a QuickDraw GrafPtr.
+  Keep Window Manager globals out of the ToolKit client interface. }
+PROCEDURE MoveFolder(folder: GrafPtr; hGlobal,vGlobal: INTEGER); EXTERNAL;
+
+{$S LMPlayer}
+PROCEDURE GStatus(ph: INTEGER);
+BEGIN
+  MoveTo(16,214);
+  CASE ph OF
+     0: DrawString('Preparing to import.');
+     1: DrawString('Reading disk 1 of 2.');
+     2: DrawString('Checking disk 1 of 2.');
+     3: DrawString('Reading disk 2 of 2.');
+     4: DrawString('Checking disk 2 and joining the parts.');
+     5: DrawString('Reading the music disk.');
+     6: DrawString('Checking the complete track.');
+     7: DrawString('Checking the audio pages.');
+     8: DrawString('Saving in My Library.');
+     9: DrawString('Verifying the saved copy.');
+    10: DrawString('Updating My Library.');
+    11: DrawString('Verifying the existing copy.');
+    12: DrawString('Looking for a library slot.')
+  END
+END;
+
+FUNCTION LMTotal: INTEGER;
+BEGIN
+  IF lmSet THEN LMTotal := 6 ELSE LMTotal := lmCount
+END;
+
+FUNCTION LMSlot(k: INTEGER): BOOLEAN;
+BEGIN
+  LMSlot := FALSE;
+  IF (k < 1) OR (k > 12) THEN EXIT(LMSlot);
+  IF lmSet THEN LMSlot := k <= 6 ELSE LMSlot := lmList[k].name <> ''
+END;
+
+FUNCTION LMMore: BOOLEAN;
+VAR j: INTEGER;
+BEGIN
+  LMMore := FALSE;
+  IF lmSet THEN EXIT(LMMore);
+  FOR j := 7 TO 12 DO IF LMSlot(j) THEN LMMore := TRUE
+END;
+
+FUNCTION LMWidth(n,total,w: INTEGER): INTEGER;
+VAR v: LONGINT;
+BEGIN
+  LMWidth := 0;
+  IF (total < 1) OR (n < 1) THEN EXIT(LMWidth);
+  IF n > total THEN n := total;
+  v := n; v := v*w;
+  LMWidth := v DIV total
+END;
+
+FUNCTION LMSpan(k: INTEGER): INTEGER;
+{ Nominal playing times in centiseconds, rounded up at 7,580 Hz. }
+VAR v: LONGINT;
+BEGIN
+  IF NOT lmSet THEN
+    BEGIN
+      v := lmList[k].pages;
+      LMSpan := (v*25600+7579) DIV 7580;
+      EXIT(LMSpan)
+    END;
+  LMSpan := 0;
+  CASE k OF
+    1: LMSpan := 2432;
+    2: LMSpan := 2635;
+    3: LMSpan := 3378;
+    4: LMSpan := 3162;
+    5: LMSpan := 2756;
+    6: LMSpan := 3891
+  END
+END;
+
+PROCEDURE LMPump;
+{ ToolKit checks this predicate with no waiting events before GetEvent.
+  Leave event dispatch, window ownership and keyboard routing with UABC.
+  As in Apple's Clock, bind the document before touching a view handle.
+  The driver and card handle audio. We only need ticks and verified joins here. }
+VAR nowCS, lastCS: LONGINT;
+  FUNCTION WakeMusic: BOOLEAN;
+  BEGIN
+    WakeMusic := (currentWindow = NIL) AND (currentDocument = NIL) AND
+                 (lmState = lmRun) AND (songDoc <> NIL) AND
+                 (songView <> NIL) AND NOT amDying
+  END;
+BEGIN
+  lastCS := 0;
+  REPEAT
+    process.ObeyEvents(WakeMusic);
+    IF WakeMusic THEN
+      BEGIN
+        nowCS := GetTime;
+        IF (nowCS >= wakeAt) OR (nowCS < lastCS) THEN
+          BEGIN
+            songDoc.Bind;
+            lmSharing := TRUE;
+            songView.Tick(nowCS);
+            lmSharing := FALSE;
+            { Coalesce background work. Check more often near the end. }
+            wakeAt := songView.startCS + (songView.seconds+1)*100;
+            IF songView.seconds >= songView.SecondsFor(songView.track) THEN
+              wakeAt := nowCS + 10;
+            songDoc.Unbind
+          END;
+        lastCS := nowCS;
+        IF lmState = lmRun THEN LMPause
+      END
+  UNTIL amDying
+END;
+
+METHODS OF TLMProc;
+  FUNCTION TLMProc.CREATE: TLMProc;
+  BEGIN
+    songDoc := NIL;
+    songView := NIL;
+    wakeAt := 0;
+    LMInit;
+    SELF := TLMProc(TProcess.CREATE(NewObject(mainHeap,THISCLASS),mainHeap))
+  END;
+
+  FUNCTION TLMProc.NewDocManager(volumePrefix: TFilePath;
+                    openAsTool: BOOLEAN): TDocManager;
+  BEGIN
+    IF docList.size = 0 THEN
+      BEGIN
+        songDoc := TLMDoc.CREATE(NIL,mainHeap,volumePrefix);
+        NewDocManager := songDoc
+      END
+    ELSE NewDocManager := NIL
+  END;
+
+  PROCEDURE TLMProc.Complete(allIsWell: BOOLEAN);
+  BEGIN
+    songView := NIL;
+    songDoc := NIL;
+    LMClose;
+    SUPERSELF.Complete(allIsWell)
+  END;
+END;
+
+METHODS OF TLMDoc;
+  FUNCTION TLMDoc.CREATE(object: TObject; itsHeap: THeap;
+                         itsPathPrefix: TFilePath): TLMDoc;
+  BEGIN
+    IF object = NIL THEN object := NewObject(itsHeap,THISCLASS);
+    SELF := TLMDoc(TDocManager.CREATE(object,itsHeap,itsPathPrefix));
+    SELF.files.shouldSuspend := FALSE
+  END;
+
+  FUNCTION TLMDoc.NewWindow(heap: THeap; wmgrID: TWindowID): TWindow;
+  BEGIN
+    NewWindow := TLMWin.CREATE(NIL,heap,wmgrID)
+  END;
+
+  PROCEDURE TLMDoc.Free;
+  BEGIN
+    songView := NIL;
+    songDoc := NIL;
+    LMClose;
+    SUPERSELF.Free
+  END;
+END;
+
+METHODS OF TLMWin;
+  FUNCTION TLMWin.CREATE(object: TObject; itsHeap: THeap;
+                         itsWmgrID: TWindowID): TLMWin;
+  BEGIN
+    IF object = NIL THEN object := NewObject(itsHeap,THISCLASS);
+    SELF := TLMWin(TWindow.CREATE(object,itsHeap,itsWmgrID,TRUE))
+  END;
+
+  PROCEDURE TLMWin.BlankStationery;
+  VAR box: LRect; panel: TPanel; player: TLMView;
+  BEGIN
+    SetLRect(box,0,0,624,276);
+    { The Filer may remember the last size on a subsequent open. }
+    IF (SELF.innerRect.right > 0) AND (SELF.innerRect.right < 460) THEN
+      SELF.isResizable := FALSE;
+    panel := TPanel.CREATE(NIL,SELF.Heap,SELF,0,0,[],[]);
+    player := TLMView.CREATE(NIL,SELF.Heap,panel,box);
+    songView := player
+  END;
+
+  PROCEDURE TLMWin.StashPicture(highTransit: THighTransit);
+  BEGIN
+    { Clock also draws live into visible pads. Do not cache an old timer. }
+  END;
+END;
+
+METHODS OF TLMView;
+  FUNCTION TLMView.CREATE(object: TObject; itsHeap: THeap;
+                        itsPanel: TPanel; itsExtent: LRect): TLMView;
+  BEGIN
+    IF object = NIL THEN object := NewObject(itsHeap,THISCLASS);
+    SELF := TLMView(itsPanel.NewView(object,itsExtent,NIL,stdMargins,FALSE));
+    IF (lmState = lmDone) OR (lmState = lmStop) OR (lmState = lmReset)
+       OR (lmState = lmShort) THEN LMInit;
+    SELF.fullX := 48; SELF.fullY := 40;
+    SELF.miniX := 484; SELF.miniY := 40;
+    SELF.compact := (lmSetup = 0) AND NOT itsPanel.window.isResizable;
+    SELF.bgStarts := 0; SELF.bgTicks := 0;
+    SELF.action := 0; SELF.barStep := 0; SELF.barFill := 0;
+    SELF.firstRow := 0; SELF.returnTo := 30;
+    SELF.whichSet := 1; SELF.whichLib := 1;
+    SELF.track := 1;
+    SELF.inSet := 0;
+    SELF.setDone := FALSE;
+    SELF.startCS := 0;
+    SELF.seconds := 0;
+    SELF.checking := FALSE;
+    SELF.pressed := 0;
+    SELF.hot := 0
+  END;
+
+  FUNCTION TLMView.NoSelection: TSelection;
+  BEGIN
+    NoSelection := TLMSel.CREATE(NIL,SELF.Heap,SELF,playerKind,zeroLPt)
+  END;
+
+  FUNCTION TLMView.SecondsFor(song: INTEGER): INTEGER;
+  BEGIN
+    IF NOT lmSet THEN
+      BEGIN
+        SecondsFor := lmList[song].secs;
+        IF lmList[song].secs < 1 THEN SecondsFor := 1;
+        EXIT(SecondsFor)
+      END;
+    SecondsFor := 24;
+    CASE song OF
+      1: SecondsFor := 24;
+      2: SecondsFor := 26;
+      3: SecondsFor := 34;
+      4: SecondsFor := 32;
+      5: SecondsFor := 28;
+      6: SecondsFor := 39
+    END
+  END;
+
+  {$S LMPaint}
+  PROCEDURE TLMView.Draw;
+  VAR r: Rect; n,marker,k,duration: INTEGER;
+      canPlay,can,busy,any: BOOLEAN;
+
+    { The ToolKit supplies the update region through the QuickDraw port.
+      Avoid running the cover renderer on a button or row update. }
+    FUNCTION LMVisible(x,y,xend,yend: INTEGER): BOOLEAN;
+    VAR b: Rect;
+    BEGIN
+      SetRect(b,x,y,xend,yend);
+      LMVisible := RectInRgn(b,thePort^.visRgn) AND RectInRgn(b,thePort^.clipRgn)
+    END;
+
+    PROCEDURE Box(x,y,w,h: INTEGER; ink: BOOLEAN);
+    VAR b: Rect;
+    BEGIN
+      SetRect(b,x,y,x+w,y+h);
+      IF ink THEN PaintRect(b) ELSE EraseRect(b)
+    END;
+
+    PROCEDURE Star(x,y: INTEGER);
+    BEGIN
+      Box(x-2,y,5,1,FALSE);
+      Box(x,y-2,1,5,FALSE)
+    END;
+
+    PROCEDURE Oval(x,y,w,h: INTEGER; ink: BOOLEAN);
+    VAR b: Rect;
+    BEGIN
+      SetRect(b,x,y,x+w,y+h);
+      IF ink THEN PaintOval(b) ELSE EraseOval(b)
+    END;
+
+    PROCEDURE Water;
+    VAR j: INTEGER;
+    BEGIN
+      FOR j := 0 TO 14 DO
+        Box(20+(43*j MOD 111),98+2*j,8+(7*j MOD 20),1,FALSE)
+    END;
+
+    PROCEDURE Coast;
+    VAR j: INTEGER;
+    BEGIN
+      { Beacon, stepped cliff and a sail in the light. }
+      Star(46,31); Star(89,42); Star(130,27);
+      FOR j := 0 TO 21 DO
+        Box(18+j*4,43+(21-j) DIV 2,4,1+j DIV 2,FALSE);
+      FOR j := 0 TO 14 DO
+        Box(112-j DIV 3,55+2*j,13+2*(j DIV 3),2,FALSE);
+      FOR j := 0 TO 3 DO Box(107,59+6*j,22,3,TRUE);
+      Box(108,52,21,2,FALSE);
+      Box(112,44,13,7,FALSE);
+      Box(114,45,3,5,TRUE); Box(120,45,3,5,TRUE);
+      FOR j := 0 TO 6 DO Box(118-2*j,37+j,1+4*j,1,FALSE);
+      Box(118,32,1,7,FALSE);
+      FOR j := 0 TO 13 DO Box(74+5*j,96-j,6,2,FALSE);
+      Box(140,83,20,2,FALSE);
+      Box(17,96,59,1,FALSE);
+      Box(48,71,1,20,FALSE);
+      FOR j := 1 TO 16 DO Box(47-j,71+j,j,1,FALSE);
+      FOR j := 1 TO 10 DO Box(51,76+j,j,1,FALSE);
+      Box(30,90,34,2,FALSE); Box(33,92,27,1,FALSE);
+      Water
+    END;
+
+    PROCEDURE Sunset;
+    VAR j: INTEGER;
+    BEGIN
+      { A striped sun in the gap between two ridges. }
+      Oval(51,33,78,60,FALSE);
+      FOR j := 0 TO 7 DO Box(48,58+j*5,86,1+j DIV 3,TRUE);
+      FOR j := 0 TO 18 DO
+        BEGIN
+          Box(17+j*4,62+j,4,33-j,TRUE);
+          Box(17+j*4,62+j,4,1,FALSE);
+          Box(157-j*4,55+j*2,4,40-j*2,TRUE);
+          Box(157-j*4,55+j*2,4,1,FALSE)
+        END;
+      Box(17,95,144,2,FALSE);
+      FOR j := 0 TO 9 DO
+        Box(57+2*j+(j MOD 3)*4,99+j*3,58-4*j,1,FALSE);
+      Box(24,50,32,1,FALSE); Box(36,47,21,1,FALSE);
+      Box(121,39,32,1,FALSE);
+      Star(41,30); Star(143,24)
+    END;
+
+    PROCEDURE Heron;
+    VAR j: INTEGER;
+    BEGIN
+      { A wading bird seen in profile. }
+      Oval(31,29,32,25,FALSE);
+      Box(28,46,38,2,TRUE); Box(26,51,40,1,TRUE);
+      FOR j := 0 TO 16 DO
+        BEGIN
+          Box(64+j,78+j,2,2,FALSE);
+          Box(82,80+j,2,2,FALSE)
+        END;
+      Box(80,94,14,2,FALSE);
+      Oval(53,61,52,21,FALSE);
+      FOR j := 0 TO 17 DO Box(41+j,79-j DIV 2,2,1+j DIV 3,FALSE);
+      Oval(56,63,38,14,TRUE);
+      Oval(54,66,36,11,FALSE);
+      Oval(87,47,25,26,FALSE);
+      Oval(93,46,21,23,TRUE);
+      Oval(94,33,18,24,FALSE);
+      Oval(90,34,16,18,TRUE);
+      FOR j := 0 TO 7 DO Box(103-j,48+j,5,2,FALSE);
+      Oval(101,30,19,9,FALSE);
+      Box(112,33,2,2,TRUE);
+      FOR j := 0 TO 5 DO Box(117+j*4,35+j DIV 2,4,3-j DIV 2,FALSE);
+      Box(92,33,14,1,FALSE);
+      FOR j := 0 TO 8 DO
+        BEGIN
+          Box(23+3*j,94-j*2,1,3+j*2,FALSE);
+          Box(151-3*j,94-j,1,3+j,FALSE)
+        END;
+      Box(31,70,3,10,FALSE); Box(32,79,1,17,FALSE);
+      Box(142,76,3,8,FALSE); Box(143,83,1,13,FALSE);
+      Box(17,97,144,1,FALSE); Water
+    END;
+
+    PROCEDURE Lights;
+    VAR j: INTEGER;
+      PROCEDURE Lamp(x,y,w: INTEGER);
+      BEGIN
+        Box(x-1,y,2*w+2,2,FALSE);
+        Oval(x,y+2,2*w,2*w,FALSE);
+        Box(x+4,y+5,1,2*w-6,TRUE);
+        Box(x+2*w-5,y+5,1,2*w-6,TRUE);
+        Box(x+2,y+2*w+2,2*w-4,2,FALSE);
+        Box(x+w,y+2*w+4,1,6,FALSE)
+      END;
+    BEGIN
+      { Festival lanterns above the water. }
+      FOR j := 0 TO 17 DO Box(17+j*8,17+2*j,8,1,FALSE);
+      Box(41,23,1,11,FALSE); Lamp(26,34,15);
+      Box(86,34,1,17,FALSE); Lamp(75,51,11);
+      Box(135,46,1,8,FALSE); Lamp(127,54,8);
+      Star(71,21); Star(111,31); Star(63,68); Star(115,81);
+      Star(29,83); Star(142,26);
+      Box(17,96,144,1,FALSE);
+      FOR j := 0 TO 8 DO
+        BEGIN
+          Box(24+2*j,99+3*j,33-3*j,1,FALSE);
+          Box(74+j,100+3*j,24-2*j,1,FALSE);
+          Box(126+j,99+3*j,17-j,1,FALSE)
+        END
+    END;
+    PROCEDURE Midnight;
+    VAR j: INTEGER;
+      PROCEDURE Burst(x,y,r: INTEGER);
+      VAR i,d,g: INTEGER;
+      BEGIN
+        Star(x,y);
+        FOR i := 4 TO r DO
+          IF (i MOD 5) <> 0 THEN
+            BEGIN
+              d := (i*4) DIV 5; g := (i*3) DIV 5;
+              Box(x+i,y,1,1,FALSE); Box(x-i,y,1,1,FALSE);
+              Box(x,y+d,1,1,FALSE); Box(x,y-d,1,1,FALSE);
+              Box(x+d,y+g,1,1,FALSE); Box(x-d,y-g,1,1,FALSE);
+              Box(x+d,y-g,1,1,FALSE); Box(x-d,y+g,1,1,FALSE)
+            END;
+        FOR i := 2 TO 4 DO
+          BEGIN
+            d := (i*r) DIV 4;
+            Box(x+d,y-r DIV 3,2,1,FALSE); Box(x-d,y+r DIV 3,2,1,FALSE);
+            Box(x+r DIV 3,y+d,1,1,FALSE); Box(x-r DIV 3,y-d,1,1,FALSE)
+          END
+      END;
+      PROCEDURE House(x,y,w: INTEGER);
+      VAR h,i: INTEGER;
+      BEGIN
+        Box(x,y,w,1,FALSE);
+        Box(x,y,1,107-y,FALSE);
+        Box(x+w-1,y,1,107-y,FALSE);
+        FOR h := 0 TO (w-6) DIV 5 DO
+          FOR i := 0 TO (101-y) DIV 6 DO
+            IF (i+h+x) MOD 3 <> 0 THEN Box(x+3+h*5,y+3+6*i,2,2,FALSE)
+      END;
+    BEGIN
+      { Midnight over the water. }
+      Burst(47,43,23); Burst(131,46,17);
+      Star(101,24); Star(69,67); Star(26,71); Star(152,21);
+      Star(118,71); Star(72,31);
+      Box(92,28,1,16,FALSE);
+      FOR j := 0 TO 13 DO Box(92-j,36+j,2*j+1,1,FALSE);
+      Box(75,50,35,2,FALSE);
+      Box(78,53,29,2,FALSE);
+      Box(79,55,1,52,FALSE); Box(105,55,1,52,FALSE);
+      Oval(81,56,23,19,FALSE);
+      Box(92,58,1,9,TRUE); Box(91,64,3,3,TRUE);
+      Box(77,76,31,2,FALSE);
+      FOR j := 0 TO 3 DO Box(84+5*j,81,2,21,FALSE);
+      House(18,91,14); House(34,79,16); House(54,88,12);
+      House(68,97,10); House(108,91,14); House(124,83,17);
+      House(143,94,16);
+      Box(17,107,144,1,FALSE);
+      FOR j := 0 TO 5 DO
+        BEGIN
+          Box(29+j*3,110+3*j,24-3*j,1,FALSE);
+          Box(78+j*2,111+3*j,29-4*j,1,FALSE);
+          Box(122+j,110+3*j,20-3*j,1,FALSE)
+        END
+    END;
+
+
+    PROCEDURE Cover;
+    VAR b: Rect; j: INTEGER;
+    BEGIN
+      { Crescent above the mountains. Artwork assumes tall Lisa pixels. }
+      SetRect(b,36,28,80,65);
+      EraseOval(b);
+      SetRect(b,47,23,85,56);
+      PaintOval(b);
+      Star(104,31);
+      Star(138,63);
+      Star(94,70);
+      Star(29,76);
+      FOR j := 0 TO 16 DO
+        Box(22 + (j*53 MOD 132),19 + (j*19 MOD 64),2,1,FALSE);
+      { A small plane climbing toward the upper right. }
+      FOR j := 0 TO 6 DO Box(95+6*j,58-3*j,9,3,FALSE);
+      Box(109,48,16,3,FALSE);
+      Box(103,46,13,2,FALSE);
+      Box(119,51,5,8,FALSE);
+      Box(117,58,4,5,FALSE);
+      Box(93,55,5,4,FALSE);
+      FOR j := 0 TO 6 DO Box(60+5*j,77-2*j,3,1,FALSE);
+      { Snow lines and reflected lake. }
+      FOR j := 0 TO 19 DO
+        BEGIN
+          Box(17+2*j,108-j,3,2,FALSE);
+          Box(55+2*j,89+j,3,2,FALSE);
+          Box(73+2*j,98-j,3,2,FALSE);
+          Box(111+2*j,79+j,3,2,FALSE)
+        END;
+      FOR j := 0 TO 6 DO
+        BEGIN
+          Box(56+3*j,92+j,4,2,FALSE);
+          Box(111+3*j,82+j,4,2,FALSE)
+        END;
+      Box(17,111,144,1,FALSE);
+      Box(38,114,43,1,FALSE);
+      Box(48,117,45,1,FALSE);
+      Box(27,120,38,1,FALSE);
+      Box(50,124,23,1,FALSE);
+      Box(38,128,15,1,FALSE)
+    END;
+
+    PROCEDURE Art;
+    VAR j: INTEGER; b: Rect;
+    BEGIN
+      { One-bit Sony disk. The label carries a pair of eighth notes. }
+      Box(16,14,146,122,TRUE);
+      FOR j := 0 TO 15 DO
+        BEGIN
+          Box(19+j*9,17,2,1,FALSE);
+          Box(19+j*9,132,2,1,FALSE)
+        END;
+      Box(35,30,108,90,FALSE);
+      Box(40,26,98,5,FALSE);
+      Box(57,26,66,30,TRUE);
+      Box(59,26,62,28,FALSE);
+      Box(97,30,13,20,TRUE);
+      Box(42,32,7,5,TRUE);
+      Box(46,62,86,58,TRUE);
+      Box(48,64,82,56,FALSE);
+      Box(48,66,82,5,TRUE);
+      Box(39,111,5,5,TRUE);
+      Box(134,111,5,5,TRUE);
+      FOR j := 0 TO 8 DO Box(78+j*3,85-j,4,6,TRUE);
+      Box(78,87,5,18,TRUE); Box(103,79,5,19,TRUE);
+      SetRect(b,63,100,83,111); PaintOval(b);
+      SetRect(b,88,94,108,105); PaintOval(b)
+    END;
+
+    PROCEDURE Num(v: LONGINT);
+    BEGIN
+      IF v < 0 THEN BEGIN DrawChar('-'); v := -v END;
+      IF v >= 10 THEN Num(v DIV 10);
+      DrawChar(CHR(48 + v MOD 10))
+    END;
+
+    PROCEDURE ElapsedMS(ms: LONGINT);
+    VAR tenths: LONGINT;
+    BEGIN
+      tenths := (ms+50) DIV 100;
+      Num(tenths DIV 10);
+      DrawChar('.');
+      Num(tenths MOD 10);
+      DrawChar('s')
+    END;
+
+    PROCEDURE HexSum(n: LONGINT);
+    VAR j,d: INTEGER; v: LONGINT;
+    BEGIN
+      IF n < 0 THEN n := n + 65536;
+      v := 4096;
+      FOR j := 1 TO 4 DO
+        BEGIN
+          d := (n DIV v) MOD 16;
+          IF d < 10 THEN DrawChar(CHR(48+d)) ELSE DrawChar(CHR(55+d));
+          v := v DIV 16
+        END
+    END;
+
+    PROCEDURE ChoiceBox(x,y,key: INTEGER; selected: BOOLEAN);
+    VAR b: Rect; j,dx: INTEGER;
+    BEGIN
+      SetRect(b,x,y,x+17,y+11);
+      FrameRect(b);
+      IF selected THEN
+        FOR j := 0 TO 8 DO
+          BEGIN
+            dx := (j*11+4) DIV 8;
+            Box(x+2+dx,y+1+j,2,1,TRUE);
+            Box(x+13-dx,y+1+j,2,1,TRUE)
+          END;
+      IF NOT can THEN
+        BEGIN
+          PenPat(gray); PenMode(patBic); PaintRect(b); PenNormal
+        END
+      ELSE IF SELF.hot = key THEN InvertRect(b)
+    END;
+
+    PROCEDURE Levels;
+    VAR j: INTEGER;
+    BEGIN
+      MoveTo(16,242); TextFace([bold]); DrawString('Volume'); TextFace([]);
+      MoveTo(96,242); DrawString('Silent'); ChoiceBox(144,232,20,lmVolume = 0);
+      MoveTo(186,242); DrawString('Soft');
+      FOR j := 1 TO 5 DO ChoiceBox(226+(j-1)*25,232,20+j,lmVolume = j);
+      MoveTo(355,242); DrawString('Loud');
+    END;
+
+    PROCEDURE Disc;
+    VAR j: INTEGER;
+    BEGIN
+      Box(16,14,146,119,TRUE);
+      Oval(23,19,132,108,FALSE);
+      Oval(25,21,128,104,TRUE);
+      FOR j := 0 TO 2 DO
+        BEGIN
+          Oval(34+6*j,28+5*j,110-12*j,90-10*j,FALSE);
+          Oval(35+6*j,29+5*j,108-12*j,88-10*j,TRUE)
+        END;
+      Oval(61,50,56,46,FALSE);
+      Oval(85,70,8,7,TRUE);
+      FOR j := 0 TO 9 DO
+        BEGIN
+          Box(45+j*2,33+j*2,9,2,FALSE);
+          Box(106+j*2,94+j*2,9,2,FALSE)
+        END
+    END;
+
+    PROCEDURE TitleFor(index,limit: INTEGER);
+    VAR s: STRING[31]; j,split: INTEGER;
+    BEGIN
+      IF lmSet THEN
+        BEGIN
+          s := '';
+          CASE index OF
+            1: s := 'Night Flight';
+            2: s := 'Glass Coast';
+            3: s := 'Afterglow';
+            4: s := 'Blue Heron';
+            5: s := 'Lanterns';
+            6: s := 'Auld Lang Syne'
+          END
+        END
+      ELSE s := lmList[index].name;
+      { Prefer the song name in the compact window if artist - title
+        would otherwise lose the title. Leave the stored label intact. }
+      IF SELF.compact AND (StringWidth(s)+LENGTH(s) > limit) THEN
+        BEGIN
+          split := 0;
+          FOR j := 2 TO LENGTH(s)-2 DO
+            IF (s[j-1] = ' ') AND (s[j] = '-') AND (s[j+1] = ' ') THEN split := j+2;
+          IF split > 0 THEN s := COPY(s,split,LENGTH(s)-split+1)
+        END;
+      IF StringWidth(s)+LENGTH(s) > limit THEN
+        BEGIN
+          WHILE StringWidth(s)+LENGTH(s) > limit-18 DO s := COPY(s,1,LENGTH(s)-1);
+          s := CONCAT(s,'...');
+          DrawString(s)
+        END
+      ELSE DrawString(s)
+    END;
+
+    PROCEDURE TimeText(v: INTEGER);
+    BEGIN
+      Num(v DIV 60); DrawChar(':');
+      Num((v MOD 60) DIV 10); Num(v MOD 10)
+    END;
+
+    PROCEDURE Row(j: INTEGER);
+    VAR b: Rect; y,item: INTEGER;
+    BEGIN
+      item := j+SELF.firstRow;
+      IF NOT LMSlot(item) THEN EXIT(Row);
+      y := 34+(j-1)*17;
+      MoveTo(197,y+13); Num(item);
+      MoveTo(228,y+13); TitleFor(item,292);
+      TextFont(9); MoveTo(540,y+13); TimeText(SELF.SecondsFor(item)); TextFont(0);
+      IF SELF.hot = j+10 THEN
+        BEGIN SetRect(b,185,y+1,583,y+16); InvertRect(b) END
+    END;
+
+    { Forty-four by thirty-six, drawn once on a cover change or exposure. }
+    PROCEDURE MiniArt;
+    VAR j: INTEGER;
+
+      PROCEDURE Hanging(x,y: INTEGER);
+      BEGIN
+        Box(x,9,1,y-9,FALSE);
+        Box(x-2,y,5,2,FALSE);
+        Oval(x-4,y+3,9,11,FALSE);
+        Box(x-1,y+4,1,9,TRUE);
+        Box(x+2,y+5,1,7,TRUE);
+        Box(x-2,y+15,5,1,FALSE);
+        Box(x,y+16,1,3,FALSE)
+      END;
+
+    BEGIN
+      Box(11,9,44,36,TRUE);
+      IF NOT lmSet THEN
+        BEGIN
+          Oval(14,11,38,32,FALSE); Oval(16,13,34,28,TRUE);
+          Oval(25,20,16,14,FALSE); Oval(31,25,4,4,TRUE);
+          EXIT(MiniArt)
+        END;
+      CASE SELF.track OF
+        1: BEGIN
+             Oval(16,14,13,13,FALSE);
+             Oval(20,12,12,12,TRUE);
+             Star(35,14);
+             FOR j := 0 TO 5 DO Box(37+2*j,26-j,3,2,FALSE);
+             Box(38,23,5,1,FALSE); Box(44,25,1,4,FALSE);
+             Box(31,29,2,1,FALSE); Box(34,28,2,1,FALSE);
+             FOR j := 0 TO 6 DO
+               BEGIN
+                 Box(11+2*j,38-j,2,1,FALSE); Box(24+2*j,32+j,2,1,FALSE);
+                 Box(30+2*j,35-j,2,1,FALSE); Box(41+2*j,29+j,2,1,FALSE)
+               END;
+             Box(11,39,44,1,FALSE); Box(18,41,13,1,FALSE); Box(21,43,6,1,FALSE)
+           END;
+        2: BEGIN
+             Star(24,15);
+             FOR j := 0 TO 3 DO Box(39-j,13+j,1+2*j,1,FALSE);
+             Box(36,18,7,3,FALSE); Box(39,18,1,2,TRUE);
+             FOR j := 0 TO 2 DO Box(36-j,22+4*j,7+2*j,2,FALSE);
+             Box(34,34,21,2,FALSE);
+             FOR j := 0 TO 5 DO
+               BEGIN Box(12+4*j,22-j DIV 2,4,1+j DIV 2,FALSE);
+                 Box(22-j,27+j,1+j,1,FALSE) END;
+             Box(15,34,14,1,FALSE); Box(17,35,10,1,FALSE);
+             Box(11,37,44,1,FALSE); Box(28,40,12,1,FALSE); Box(17,42,7,1,FALSE)
+           END;
+        3: BEGIN
+             Oval(21,13,24,21,FALSE);
+             FOR j := 0 TO 4 DO Box(20,21+3*j,26,1,TRUE);
+             Box(11,30,44,9,TRUE);
+             FOR j := 0 TO 8 DO
+               BEGIN Box(11+2*j,35-j,2,2,FALSE); Box(27+2*j,27+j,2,2,FALSE) END;
+             FOR j := 0 TO 5 DO
+               BEGIN Box(34+2*j,34-j,2,1,FALSE); Box(43+2*j,29+j,2,1,FALSE) END;
+             Box(11,37,44,1,FALSE); Box(23,39,17,1,FALSE); Box(27,42,9,1,FALSE)
+           END;
+        4: BEGIN
+             Oval(18,13,9,9,FALSE);
+             Oval(21,26,16,7,FALSE);
+             FOR j := 0 TO 6 DO Box(32+j,27-2*j,3,3,FALSE);
+             Oval(37,14,6,4,FALSE); Box(40,15,1,1,TRUE);
+             Box(42,16,9,1,FALSE); Box(42,17,4,1,FALSE);
+             Box(19,28,3,4,FALSE); Box(16,31,6,2,FALSE);
+             Box(27,32,1,7,FALSE); Box(32,32,1,7,FALSE);
+             Box(23,28,8,1,TRUE); Box(24,29,4,1,TRUE);
+             Box(13,39,35,1,FALSE); Box(19,41,10,1,FALSE); Box(36,42,6,1,FALSE)
+           END;
+        5: BEGIN
+             Hanging(19,15); Hanging(33,22); Hanging(46,12);
+             Star(43,37); Box(26,23,1,1,FALSE); Box(15,39,1,1,FALSE);
+             Box(26,13,1,1,FALSE); Box(38,17,1,1,FALSE)
+           END;
+        6: BEGIN
+             Star(19,17); Star(46,19);
+             FOR j := 3 TO 5 DO
+               BEGIN
+                 Box(19+j,17+j,1,1,FALSE); Box(19-j,17-j,1,1,FALSE);
+                 Box(19+j,17-j,1,1,FALSE); Box(19-j,17+j,1,1,FALSE)
+               END;
+             Box(33,12,1,6,FALSE);
+             FOR j := 0 TO 4 DO Box(33-j,14+j,1+j*2,1,FALSE);
+             Box(27,19,13,1,FALSE); Box(28,20,1,18,FALSE);
+             Box(38,20,1,18,FALSE); Oval(29,21,9,7,FALSE);
+             Box(33,22,1,4,TRUE); Box(27,29,13,1,FALSE);
+             Box(31,31,1,5,FALSE); Box(35,31,1,5,FALSE);
+             Box(17,32,6,6,FALSE); Box(23,35,4,3,FALSE);
+             Box(40,33,4,5,FALSE); Box(45,30,6,8,FALSE);
+             Box(13,38,40,1,FALSE); Box(27,41,12,1,FALSE)
+           END
+      END
+    END;
+
+    PROCEDURE Button(x,top,index: INTEGER; enabled: BOOLEAN);
+    VAR b: Rect; caption: STRING[10];
+    BEGIN
+      CASE index OF
+        1: caption := 'Play';
+        2: caption := 'Stop';
+        3: caption := 'Play All';
+        5: IF SELF.compact THEN caption := 'Expand' ELSE caption := 'Compact';
+        6: caption := 'Import...';
+        7: caption := 'Cancel';
+        8: caption := 'Disk';
+        9: IF SELF.firstRow = 0 THEN caption := 'More' ELSE caption := 'Back';
+       10: IF lmWait THEN caption := 'Part 2' ELSE caption := 'Import';
+       32: caption := 'Install'
+      END;
+      { UABC and UDialog. A row of equal-width, ordinary commands.
+        Baseline = vertical midpoint + 3. No Return-key default. }
+      SetRect(b,x,top,x+80,top+22);
+      FrameRoundRect(b,18,14);
+      MoveTo(x+40-StringWidth(caption) DIV 2,top+14);
+      DrawString(caption);
+      IF NOT enabled THEN
+        BEGIN
+          PenPat(gray);
+          PenMode(patBic);
+          PaintRect(b);
+          PenNormal
+        END
+      ELSE IF SELF.hot = index THEN InvertRoundRect(b,18,14)
+    END;
+
+  BEGIN
+    PenNormal;
+    TextFont(0);  { fIDSystem, plain application text }
+    TextMode(srcOr);
+    TextFace([]);
+    IF lmSetup <> 0 THEN
+      BEGIN
+        SetRect(r,0,0,624,276); EraseRect(r);
+        IF LMVisible(14,12,166,137) THEN Disc;
+        TextFace([bold]); MoveTo(185,25); DrawString('LisaMusic'); TextFace([]);
+        MoveTo(478,25); DrawString('Beta 2');
+        Box(185,34,399,1,TRUE);
+        MoveTo(185,56);
+        CASE lmSetup OF
+          1: BEGIN
+               DrawString('Install the LisaDAC driver on your');
+               MoveTo(185,74); DrawString('startup disk before playing music.');
+               MoveTo(185,103); DrawString('This adds one file. Your settings in');
+               MoveTo(185,121); DrawString('Preferences will stay the same.')
+             END;
+          2: BEGIN
+               DrawString('Copy LisaMusic Beta 2 to your startup');
+               MoveTo(185,74); DrawString('disk and put away the diskette.');
+               MoveTo(185,103); DrawString('Open the copy on your startup disk.');
+               MoveTo(185,121); DrawString('If this repeats, check the copy.')
+             END;
+          5: BEGIN
+               DrawString('Use the built-in parallel port for');
+               MoveTo(185,74); DrawString('the startup disk on this Lisa 2/5.')
+             END;
+          OTHERWISE
+            BEGIN
+              DrawString('The driver could not be verified.');
+              MoveTo(185,74); DrawString('Keep existing files in place.');
+              MoveTo(185,103); DrawString('Record the codes below and put');
+              MoveTo(185,121); DrawString('LisaMusic away.')
+            END
+        END;
+        Box(16,148,568,1,TRUE);
+        IF lmSetup = 1 THEN
+          BEGIN
+            MoveTo(16,183); DrawString('Use an idle LisaDAC in slot 1. Close Preferences.');
+            Button(504,169,32,NOT SELF.checking);
+            IF SELF.checking THEN
+              BEGIN MoveTo(16,211); DrawString('Checking and copying the driver. Please wait.') END
+          END
+        ELSE
+          BEGIN MoveTo(16,183); DrawString('Step '); Num(lmStep); DrawString('    OS '); Num(lmErr) END;
+        Box(16,224,568,1,TRUE);
+        MoveTo(16,242); DrawString('To close this window, use File/Print and Save & Put Away.');
+        MoveTo(539,242); DrawString('P06A2');
+        EXIT(Draw)
+      END;
+    busy := lmState = lmRun;
+    any := LMSlot(SELF.track);
+    can := NOT SELF.checking AND NOT busy AND (lmState <> lmHold) AND (lmState <> lmFail);
+    canPlay := can AND any AND NOT lmDisk AND (lmVolume > 0);
+    duration := SELF.SecondsFor(SELF.track);
+    IF SELF.compact THEN
+      BEGIN
+        SetRect(r,0,0,224,98); EraseRect(r);
+        IF LMVisible(11,9,55,45) THEN MiniArt;
+        MoveTo(67,22);
+        TextFace([bold]);
+        IF any THEN TitleFor(SELF.track,150) ELSE DrawString('My Library');
+        TextFace([]);
+        TextFont(9);
+        MoveTo(67,40);
+        TimeText(SELF.seconds); DrawString(' / '); TimeText(SELF.SecondsFor(SELF.track));
+        TextFont(0);
+        MoveTo(176,40);
+        IF SELF.checking THEN DrawString('Wait')
+        ELSE CASE lmState OF
+          lmRun: IF SELF.inSet > 0 THEN BEGIN Num(SELF.inSet); DrawChar('/'); Num(LMTotal) END;
+          lmFail: DrawString('Error');
+          lmHold: DrawString('Hold');
+          lmDone: DrawString('Done');
+          lmShort: DrawString('Late');
+          lmStop: DrawString('Stop');
+          lmReset: DrawString('Reset')
+        END;
+        SetRect(r,12,51,212,59); FrameRect(r);
+        marker := LMWidth(SELF.seconds,duration,196);
+        IF marker > 0 THEN Box(14,53,marker,4,TRUE);
+        IF lmState = lmRun THEN Button(23,67,2,NOT SELF.checking)
+        ELSE Button(23,67,1,canPlay);
+        Button(121,67,5,NOT SELF.checking);
+        EXIT(Draw)
+      END;
+    SetRect(r,0,0,624,276);
+    EraseRect(r);
+    IF LMVisible(14,12,166,137) THEN
+      IF lmDisk THEN Art ELSE IF NOT lmSet THEN Disc ELSE
+      BEGIN
+        Box(16,14,146,119,TRUE);
+        CASE SELF.track OF
+          1: Cover;
+          2: Coast;
+          3: Sunset;
+          4: Heron;
+          5: Lights;
+          6: Midnight
+        END
+      END;
+
+    IF lmDisk THEN
+      BEGIN
+        TextFace([bold]); MoveTo(185,24); DrawString('Music Disk'); TextFace([]);
+        MoveTo(460,24);
+        IF lmWait THEN DrawString('Part 2 of 2')
+        ELSE IF any AND lmList[SELF.track].split THEN DrawString('Part 1 of 2')
+        ELSE DrawString('Import')
+      END
+    ELSE
+      BEGIN
+        ChoiceBox(185,14,30,lmSet);
+        MoveTo(209,24); DrawString('Included Songs');
+        ChoiceBox(340,14,31,NOT lmSet);
+        MoveTo(364,24); DrawString('My Library');
+        IF any THEN
+          BEGIN
+            TextFont(9); MoveTo(475,25);
+            TimeText(SELF.seconds); DrawString(' / '); TimeText(duration);
+            TextFont(0)
+          END
+      END;
+    IF (LMTotal = 0) AND NOT lmSet THEN
+      BEGIN
+        TextFace([bold]); MoveTo(185,68);
+        IF lmDisk THEN DrawString('No music disk found.')
+        ELSE DrawString('Your library is empty.');
+        TextFace([]); MoveTo(185,93);
+        IF lmDisk THEN DrawString('Insert a LisaMusic disk and choose Disk.')
+        ELSE DrawString('Choose Import... to add music from disk.');
+        MoveTo(185,115);
+        IF lmDisk THEN DrawString('Choose Cancel to go back to the player.')
+        ELSE DrawString('Or choose Included Songs to listen now.')
+      END
+    ELSE FOR k := 1 TO 6 DO Row(k);
+    SetRect(r,16,143,584,154); FrameRect(r);
+    IF lmDisk THEN marker := SELF.barFill
+    ELSE marker := LMWidth(SELF.seconds,duration,562);
+    IF marker > 0 THEN Box(19,146,marker,5,TRUE);
+    IF lmDisk THEN
+      BEGIN
+        Button(16,169,7,can);
+        Button(122,169,8,can AND NOT lmWait);
+        IF LMMore THEN Button(228,169,9,can AND NOT lmWait);
+        Button(502,169,10,can AND any)
+      END
+    ELSE
+      BEGIN
+        Button(16,169,1,canPlay);
+        Button(122,169,3,canPlay AND (LMTotal > 1));
+        Button(228,169,2,busy AND NOT SELF.checking);
+        Button(334,169,5,any AND NOT SELF.checking);
+        IF LMMore THEN Button(420,169,9,can);
+        Button(504,169,6,can)
+      END;
+    MoveTo(16,214);
+    IF SELF.checking THEN
+      BEGIN
+        IF SELF.action = 10 THEN GStatus(SELF.barStep)
+        ELSE IF (SELF.action = 1) OR (SELF.action = 3) THEN
+          DrawString('Checking the song. Please wait.')
+        ELSE DrawString('Looking for music. Please wait.')
+      END
+    ELSE IF lmState = lmHold THEN DrawString('Unverified. Leave power on. Do not retry.')
+    ELSE IF lmState = lmFail THEN DrawString('Start refused. Record the step and OS code.')
+    ELSE IF lmState = lmReset THEN DrawString('Card reset. Restored and released. Close Preferences.')
+    ELSE IF lmState = lmShort THEN
+      BEGIN DrawString('Refill late at page '); Num(-lmMeter); DrawString('. Restored and released.') END
+    ELSE IF lmState = lmStop THEN DrawString('Stopped. Restored and released.')
+    ELSE IF lmState = lmDone THEN
+      BEGIN
+        IF SELF.setDone THEN DrawString('All tracks finished. ')
+        ELSE IF lmSet THEN DrawString('Finished. ')
+        ELSE BEGIN Num(lmList[SELF.track].pages); DrawString(' pages. ') END;
+        DrawString('Restored and released.')
+      END
+    ELSE IF busy THEN
+      BEGIN
+        TextFace([bold]); DrawString('Playing   '); TitleFor(SELF.track,315); TextFace([]);
+        IF SELF.inSet > 0 THEN
+          BEGIN MoveTo(480,214); Num(SELF.inSet); DrawString(' of '); Num(LMTotal) END
+      END
+    ELSE IF (lmVolume = 0) AND NOT lmDisk AND (lmCode IN [0,4]) THEN
+      DrawString('Silent. Choose a volume to enable Play.')
+    ELSE CASE lmCode OF
+      0: IF lmDisk THEN DrawString('Select a track to import into My Library.')
+         ELSE IF any THEN
+           BEGIN
+             TextFace([bold]); TitleFor(SELF.track,326); TextFace([]);
+             MoveTo(450,214); Num(LMTotal);
+             IF LMTotal = 1 THEN DrawString(' track') ELSE DrawString(' tracks')
+           END
+         ELSE DrawString('Choose More or Back to see other tracks.');
+      1: DrawString('Check the boot drive and data record sizes.');
+      2: DrawString('Insert the first music disk. Choose Disk again.');
+      3: DrawString('Some files could not be read. Check the disk.');
+      4: DrawString('12 spaces available.');
+      5: IF lmWait THEN DrawString('Check disk 2, then choose Part 2 again.')
+         ELSE IF lmStep = 43 THEN DrawString('Track memory unavailable. Close other tools.')
+         ELSE DrawString('Track could not be loaded or verified.');
+      6: DrawString('Part 1 verified. Eject it, insert disk 2, then click Part 2.');
+      7: DrawString('Library save failed. Check free space and library slots.');
+      8: BEGIN DrawString('Verified in My Library. Track '); Num(lmSaved); DrawString(' is ready.') END
+    END;
+    Box(16,224,568,1,TRUE);
+    MoveTo(16,242);
+    IF lmDisk OR (lmState = lmHold) OR (lmState = lmFail) THEN
+      BEGIN
+        IF SELF.checking THEN DrawString('Please leave LisaMusic in front.')
+        ELSE IF (lmState = lmFail) OR (lmState = lmHold) OR (lmCode IN [1,2,3,5,7]) THEN
+          BEGIN DrawString('Step '); Num(lmStep); DrawString('    OS '); Num(lmErr) END
+        ELSE IF lmWait THEN DrawString('Cancel leaves the library unchanged.')
+        ELSE IF any THEN
+          BEGIN Num(lmList[SELF.track].bytes); DrawString(' bytes    Sum ');
+            HexSum(lmList[SELF.track].seal) END
+      END
+    ELSE
+      BEGIN
+        Levels;
+        MoveTo(399,242);
+        IF busy THEN DrawString('S Stop  C Compact')
+        ELSE IF lmVolume = 0 THEN DrawString('= Louder')
+        ELSE DrawString('- Softer = Louder')
+      END;
+    IF (lmState = lmDone) OR (lmState = lmStop) OR (lmState = lmShort) THEN
+      BEGIN
+        MoveTo(433,214);
+        IF (lmMeter > 0) AND NOT lmSet THEN BEGIN Num(lmMeter); DrawString('/256  ') END;
+        DrawString('BG '); Num(SELF.bgTicks)
+      END;
+    IF (lmCode = 8) AND (lmState = lmReady) AND lmTimed THEN
+      BEGIN
+        MoveTo(16,214); Box(14,196,570,26,FALSE);
+        DrawString('Saved '); Num(lmSaved); DrawString('.  Read '); ElapsedMS(lmReadMS);
+        DrawString('   Check '); ElapsedMS(lmTestMS);
+        IF lmReuse THEN DrawString('   Reused')
+        ELSE BEGIN DrawString('   Save '); ElapsedMS(lmWriteMS) END;
+        DrawString('   Verify '); ElapsedMS(lmProofMS)
+      END;
+    MoveTo(539,242); DrawString('P06A2')
+  END;
