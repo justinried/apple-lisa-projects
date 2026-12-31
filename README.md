@@ -10,6 +10,13 @@ If you try an experiment on a different Lisa, please share what you find. When s
 
 [How to give credit](ATTRIBUTION.md) · [Community acknowledgments](ATTRIBUTION.md#acknowledgments) · [Licenses and exceptions](LICENSE)
 
+## LisaMusic · Lisa Office System 3
+
+Justin clicked Play, brought LisaWrite to the front and kept typing. The entire 1:40 recording played without a skip. [**LisaMusic Beta 2**](lisamusic/) pairs a native player with a new configurable driver for the LisaDAC. This beta checks a specific three-slot configuration.
+
+- [Hardware checklist and installation](lisamusic/README.md) · [Getting Started (PDF)](lisamusic/LisaMusic_Getting_Started_P06A2.pdf)
+- [How playback works, hardware tests and LisaList2 package checksums](lisamusic/SOURCES.md)
+
 ## Lisa Unbound · Macintosh XL
 
 A wireframe torus took about 44 seconds to turn through 256 views. Two builds later the same sequence took about 13 seconds. The camera caught the difference, and the saved frames show what stayed the same.

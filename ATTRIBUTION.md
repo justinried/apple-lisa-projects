@@ -42,6 +42,7 @@ You can draw a new graph from those numbers without an attribution requirement. 
 
 | Project | What you can trace |
 | --- | --- |
+| [LisaMusic](lisamusic/SOURCES.md) | LisaDAC driver, playback beside LisaWrite, import limits and P06A2 checksums |
 | [Lisa Unbound](lisa-unbound/SOURCES.md) | Photographs of the Macintosh XL and frames captured in software tests |
 | [Odyssey XL](odyssey-xl/SOURCES.md) | LisaDAC recovery trials, CRT flight logs, boot timings and release comparisons |
 | [LisaVox XL](odyssey-xl/lisavox-xl/SOURCES.md) | Listening sessions, measurement charts and LisaDAC playback on the XL |
